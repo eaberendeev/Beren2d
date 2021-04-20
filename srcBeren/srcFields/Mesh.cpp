@@ -1,0 +1,305 @@
+#include "Mesh.h"
+#include "World.h"
+#include "Shape.h"
+#include "SolverFDTD.h"
+#include "SolverFDTD_PML.h"
+#include "Damping.h"
+
+Mesh::Mesh(const World& world) : 
+          fieldE(world.region.nn),fieldB(world.region.nn),
+          fieldEp(world.region.nn),fieldBp(world.region.nn),fieldJ(world.region.nn),fieldB0(world.region.nn), _world(world){
+    
+    if (RECOVERY){ 
+      read_from_recovery(world.MPIconf);
+    } 
+    else{
+      set_fields();
+    }
+
+    std::vector< std::vector<std::string> > stringParams;
+    read_params_to_string("Lasers","./LasParams.cfg",stringParams);
+    for( const auto &params  : stringParams){
+        lasers.emplace_back(params);
+    }
+}
+
+void Mesh::set_fields(){
+	set_uniform_fields();
+    fieldB0 = fieldB;
+
+} 
+
+void Mesh::set_uniform_fields(){
+  auto size_x = fieldE.size_d1();
+  auto size_y = fieldE.size_d2();
+  for( auto i = 0; i < size_x; ++i){
+    for( auto j = 0; j < size_y; ++j){
+      fieldE(i,j) = 0;
+      fieldB(i,j).x() = BUniform[0];
+      fieldB(i,j).y() = BUniform[1];
+      fieldB(i,j).z() = BUniform[2];
+    }
+  }
+}
+
+double calc_energy_field(const Array2D<double3>& field){
+  double potE = 0;
+  long i_max = field.size_d1() - ADD_NODES;
+  long j_max = field.size_d2() - ADD_NODES;
+  for(auto i = 0; i < i_max; ++i){
+    for(auto j = 0; j < j_max; ++j){
+      potE += dot(field(i,j),field(i,j) );      
+    }
+  }
+  potE *= (0.5 * Dx * Dy );
+  return potE;
+}
+
+
+void Mesh::reduce_current(const MPI_Topology &MPIconf){
+
+  int left, right;
+  int tag = 1;
+  MPI_Status status;
+  int bufSize = ADD_NODES * fieldJ.size_d2();
+  long sendIndx; 
+  static double3 *recvBuf = new double3[bufSize];
+  
+  MPI_Allreduce ( MPI_IN_PLACE, &fieldJ.data(0), 3*fieldJ.size_d1()*fieldJ.size_d2(), MPI_DOUBLE, MPI_SUM, MPIconf.comm_depth() ) ;
+  
+  MPI_Barrier(MPI_COMM_WORLD);
+
+  
+  if (MPIconf.rank_line() < MPIconf.size_line() - 1)
+    right = MPIconf.rank_line() + 1;
+  else
+    right = 0;
+  
+  if (MPIconf.rank_line() > 0)
+    left = MPIconf.rank_line() - 1;
+  else
+    left = MPIconf.size_line() - 1;
+
+
+  sendIndx = fieldJ.size_d2()*fieldJ.size_d1()-bufSize;
+  // fromRight to Left
+  MPI_Sendrecv(&fieldJ.data(sendIndx), 3*bufSize, MPI_DOUBLE_PRECISION, right, tag, 
+                           recvBuf, 3*bufSize, MPI_DOUBLE_PRECISION, left, tag, 
+                           MPIconf.comm_line(), &status);
+  
+  for (long i = 0; i< bufSize; i++){
+    fieldJ.data(i) += recvBuf[i];
+
+  }
+  
+  MPI_Sendrecv(&fieldJ.data(0), 3*bufSize, MPI_DOUBLE_PRECISION,left , tag, 
+                           &fieldJ.data(sendIndx), 3*bufSize, MPI_DOUBLE_PRECISION, right, tag, 
+                           MPIconf.comm_line(), &status);
+
+  
+}
+
+void exchange_fieldsE(Array2D<double3>& fieldE, const MPI_Topology &MPIconf){
+
+  int tag = 1;
+  MPI_Status status;
+  const long size_x = fieldE.size_d1();
+  const long size_y = fieldE.size_d2();
+  const long bufSize = size_y; 
+  long sendIndx, recvIndx; 
+  static double3 *recvBuf = new double3[bufSize];
+  long shift = 2 * SHAPE_SIZE - 1;
+  
+  auto right = MPIconf.next_line();
+  auto left = MPIconf.prev_line();
+
+  sendIndx = (size_x-shift)*size_y;
+  // fromRight to Left
+  
+  MPI_Sendrecv(&fieldE.data(sendIndx), 3*bufSize, MPI_DOUBLE_PRECISION, right, tag, 
+                           recvBuf, 3*bufSize, MPI_DOUBLE_PRECISION, left, tag, 
+                           MPIconf.comm_line(), &status);
+  if( !MPIconf.is_first_line() ){
+      for (auto i = 0; i< bufSize; i++){
+        fieldE.data(i) = recvBuf[i];
+      }
+  }
+  
+  sendIndx = (shift-1)*size_y;
+  MPI_Sendrecv(&fieldE.data(sendIndx), 3*bufSize, MPI_DOUBLE_PRECISION,left , tag, 
+                           recvBuf, 3*bufSize, MPI_DOUBLE_PRECISION, right, tag, 
+                           MPIconf.comm_line(), &status);
+  
+  recvIndx = (size_x-1)*size_y;  
+     
+  if( !MPIconf.is_last_line() ){
+
+      for (auto i = 0; i< bufSize; i++){
+      fieldE.data(recvIndx+i) = recvBuf[i];
+      }
+  }
+  
+  
+  MPI_Barrier(MPIconf.comm_line() );
+  
+}
+
+double3 Mesh::get_fieldE_in_cell(long i, long j)  const{
+  double3 E;
+  E.x() = 0.5 * (fieldE(i,j).x() + fieldE(i,j+1).x() );
+  E.y() = 0.5 * (fieldE(i,j).y() + fieldE(i+1,j).y() );
+  E.z() = 0.25 * (fieldE(i,j).z() + fieldE(i+1,j).z() + fieldE(i,j+1).z() + fieldE(i+1,j+1).z() );
+  return E;
+}
+double3 Mesh::get_fieldB_in_cell(long i, long j)  const{
+  double3 B;
+  B.x() = 0.5 * (fieldB(i,j).x() + fieldB(i+1,j).x() );
+  B.y() = 0.5 * (fieldB(i,j).y() + fieldB(i,j+1).y() );
+  B.z() = fieldB(i,j).z();
+  return B;
+}
+inline double Shape2(const double& dist){
+  double d = fabs(dist);
+  if ( d <= 0.5 ) return (0.75 - d * d);
+  else 
+      if (d < 1.5)  return ((d - 1.5) * (d-1.5) * 0.5);
+      else return 0.;
+}
+
+/*double3 Mesh::get_fieldE_in_pos(const double2& POS)  const{
+  constexpr auto SMAX = 4; //2*SHAPE_SIZE;
+  alignas(64) double sx[SMAX];
+  alignas(64) double sy[SMAX];
+  alignas(64) double sdx[SMAX];
+  alignas(64) double sdy[SMAX];
+  alignas(64) double3 E;
+  double xx, yy, arg;
+  double snm1, snm2, snm4;
+  long xk, yk, indx, indy;
+  
+  xx = POS.x() / Dx;
+  yy = POS.y() / Dy;
+      
+  xk = long(xx);
+  yk = long(yy);
+  
+  for(auto n = 0; n < SMAX; ++n){
+    arg = -xx + double(xk - CELLS_SHIFT + n);
+    sx[n] = Shape2(arg);
+    sdx[n] = Shape2(arg + 0.5);
+    arg = -yy + double(yk - CELLS_SHIFT + n);
+    sy[n] = Shape2(arg);
+    sdy[n] = Shape2(arg + 0.5);
+  }
+    
+  for( auto n = 0; n < SMAX; ++n){      
+    for( auto m = 0; m < SMAX; ++m){
+
+      snm1 = sdx[n] * sy[m];
+      snm4 = sx[n] * sy[m];
+      snm2 = sx[n] * sdy[m];
+      indx = xk + n;
+      indy = yk - CELLS_SHIFT + m;
+
+      E += double3(snm1,snm2,snm4) * fieldE(indx,indy);
+
+    }
+  }
+  
+    return E;
+}*/
+
+double3 Mesh::get_fieldE_in_pos(const double2& r)  const{
+  constexpr auto SMAX = 2*SHAPE_SIZE;
+  alignas(64) double sx[SMAX];
+  alignas(64) double sy[SMAX];
+  alignas(64) double sdx[SMAX];
+  alignas(64) double sdy[SMAX];
+  alignas(64) double3 ep;
+  alignas(64) double xx, yy, arg;
+  alignas(64) double snm1, snm2, snm4;
+  long xk, yk, indx, indy;
+  ep = 0.;
+  
+  xx = r.x() / Dx;
+  yy = r.y() / Dy;
+      
+  xk = long(xx);
+  yk = long(yy);
+  
+  for(auto n = 0; n < SMAX; ++n){
+    arg = -xx + double(xk - CELLS_SHIFT + n);
+    sx[n] = Shape(arg);
+    sdx[n] = Shape(arg + 0.5);
+    arg = -yy + double(yk - CELLS_SHIFT + n);
+    sy[n] = Shape(arg);
+    sdy[n] = Shape(arg + 0.5);
+  }
+    
+    for( auto n = 0; n < SMAX; ++n){      
+    for( auto m = 0; m < SMAX; ++m){
+
+      
+      snm1 = sdx[n] * sy[m];
+      snm4 = sx[n] * sy[m];
+      snm2 = sx[n] * sdy[m];
+      indx = xk + n;
+      indy = yk - CELLS_SHIFT + m;
+        
+        ep += double3(snm1,snm2,snm4) * fieldE(indx,indy);
+
+    }
+  }
+  
+    return ep;
+}
+
+
+void Mesh::update(long timestep){
+        fieldB -= fieldB0;
+
+    laser_source(timestep);
+    
+    #if DAMP_FIELDS == DAMP
+      solver_FDTD(fieldE, fieldB, fieldJ, _world);
+      damping_fields(fieldE, fieldB,_world.region);
+
+    #elif DAMP_FIELDS == PML
+      solver_FDTD_PML(fieldE, fieldB,fieldEp, fieldBp, fieldJ, _world);
+    #endif
+    fieldB += fieldB0;
+
+}
+
+
+void Mesh::laser_source(long timestep){
+      /// Laser
+    const auto l_min = _world.region.dampCells_d2;
+    const auto l_max = _world.region.numCells_d2 - _world.region.dampCells_d2 ;
+    
+    for ( const auto& las : lasers){
+
+      if ( !_world.region.in_region(las.start_d1) ) continue;
+          	                 // std::cout <<"dfvd";
+
+      if ( !las.is_work(timestep) )  continue;
+
+      const long indx = round( (las.start_d1 - _world.region.origin) / Dx) + CELLS_SHIFT + 1;
+      
+      for (auto l = l_min; l <= l_max ; ++l){
+        double y = (l+0.5)*Dy;
+
+        if(las.type=="Ey"){
+            fieldE(indx,l).y() = las.get_Ey(las.start_d1, y, timestep);
+            fieldB(indx,l).z() = sign(las.vg)*las.get_Ey(las.start_d1 + 0.5*Dx,y-0.5*Dy, timestep);
+        } 
+        else if(las.type=="Ez"){
+            fieldE(indx,l).z() = las.get_Ez(y-0.5*Dy, timestep*Dt-las.delay);
+            fieldB(indx,l).y() = -sign(las.vg)*las.get_Ez(y-0.5*Dy, Dt*timestep-las.delay);  
+        }
+      }
+
+    
+    } 
+  
+}
