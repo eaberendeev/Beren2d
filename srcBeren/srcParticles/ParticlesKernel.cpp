@@ -17,15 +17,16 @@ inline int iround(double x){
 void CopyToBuf(const Particle& particleSource, Array<Particle>& ParticlesBuf, const Region& domain){
   Particle particle = particleSource;
   particle.set_global(domain);
-  ParticlesBuf.add(particle);
+  ParticlesBuf.push_back(particle);
 }
 
 void addFromBuf(Array<Particle>& particlesData,Array<Particle>& ParticlesBuf, const Region& domain){
   	Particle particle;
  	while( ParticlesBuf.size() > 0){
-  	   	particle = ParticlesBuf.pop();
+  	   	particle = ParticlesBuf.back();
+  	   	ParticlesBuf.pop_back();
 		particle.set_local(domain);
-		particlesData.add(particle);
+		particlesData.push_back(particle);
   }
 }
 
@@ -130,16 +131,16 @@ void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& Pa
                            &RecvBufLeft(0), (guestLeft + 1) *  sizeParticleStruct, MPI_DOUBLE_PRECISION, left, tag, 
                            MPIconf.comm_line(), &status);
    // MPI_Barrier(MPIconf.CommLine);
-
-  for(k = 0; k< guestLeft; k++){
-  	ParticlesBufLeft(k) = RecvBufLeft(k);
-  }
-  ParticlesBufLeft.size() = guestLeft;
+	ParticlesBufLeft.clear();
+	ParticlesBufRight.clear();
+  	
+  	for(k = 0; k < guestLeft; ++k){
+  		ParticlesBufLeft.push_back(RecvBufLeft(k) );
+  	}
    
-  for(k = 0; k< guestRight; k++){
-      ParticlesBufRight(k) = RecvBufRight(k); 
-  }
-   ParticlesBufRight.size() = guestRight;
+  	for(k = 0; k < guestRight; ++k){
+      	ParticlesBufRight.push_back(RecvBufRight(k) ); 
+  	}
 
 }
 
@@ -299,7 +300,7 @@ void ParticlesArray::move(Mesh& mesh,long timestep){
 			particle.coord.x() = (addFromLeft ? r.x()-Dx : r.x()+Dx);
 			particle.coord.y() = r.y();
 			particle.pulse = double3(p.x(),Gauss(temperature), Gauss(temperature) );
-			particlesData.add(particle);		    
+			particlesData.push_back(particle);		    
 			}
 		}		
 		

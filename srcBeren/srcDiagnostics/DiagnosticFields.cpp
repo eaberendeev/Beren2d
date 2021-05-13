@@ -183,8 +183,8 @@ void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double
     
     char filename[50];
     float info;
-    long size_x = fieldE.size_d1() - ADD_NODES;
-    long size_y = fieldE.size_d2();
+    long size_x = fieldE.size()(0) - ADD_NODES;
+    long size_y = fieldE.size()(1);
     int sizeData = size_x *size_y;
     long sizeWriteField;
     float* floatData[6];

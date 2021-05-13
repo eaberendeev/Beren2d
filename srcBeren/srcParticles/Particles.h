@@ -84,7 +84,7 @@ public:
     std::vector<double> distParams;
     void add_particle_scatter(const Particle& particle){
         if(counter % _world.MPIconf.size_depth() == _world.MPIconf.rank_depth() )
-            particlesData.add(particle);
+            particlesData.push_back(particle);
         ++counter;
     }
 

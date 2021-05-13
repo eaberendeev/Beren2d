@@ -55,7 +55,8 @@ void join_density_comm_line(Array2D<double>& dens, const MPI_Topology& MPIconf){
 
   int tag = 1;
   MPI_Status status;
-  int bufSize = ADD_NODES*dens.size_d2();
+  long2 size = dens.size();
+  int bufSize = ADD_NODES*size.y();
   long sendIndx; 
   static double *recvBuf = new double[bufSize];
   
@@ -64,14 +65,14 @@ void join_density_comm_line(Array2D<double>& dens, const MPI_Topology& MPIconf){
     auto left = MPIconf.prev_line();
 
 
-  sendIndx = (dens.size_d1()-ADD_NODES)*dens.size_d2();
+  sendIndx = (size.x()-ADD_NODES)*size.y();
   // fromRight to Left
   MPI_Sendrecv(&dens.data(sendIndx), bufSize, MPI_DOUBLE_PRECISION, right, tag, 
                            recvBuf, bufSize, MPI_DOUBLE_PRECISION, left, tag, 
                            MPIconf.comm_line(), &status);
   
   for (long i = 0; i< bufSize; i++){
-    dens.data(i)+= recvBuf[i];
+    dens.data(i) += recvBuf[i];
   }
   
   MPI_Sendrecv(&dens.data(0), bufSize, MPI_DOUBLE_PRECISION,left , tag, 
@@ -125,8 +126,8 @@ void ParticlesArray::density_on_grid_update(){
     double arg;
     Particle particle;
     long indx, indy;
-    long size1 = densityOnGrid.size_d1();
-    long size2 = densityOnGrid.size_d2();
+    long2 size = densityOnGrid.size();
+    //long capacity = densityOnGrid.capacity();
     
     densityOnGrid.clear();
 
@@ -151,7 +152,7 @@ void ParticlesArray::density_on_grid_update(){
         }
     }
 
-    MPI_Allreduce ( MPI_IN_PLACE, &densityOnGrid.data(0), size1*size2, MPI_DOUBLE, MPI_SUM, _world.MPIconf.comm_depth());
+    MPI_Allreduce ( MPI_IN_PLACE, &densityOnGrid.data(0), size.x()*size.y(), MPI_DOUBLE, MPI_SUM, _world.MPIconf.comm_depth());
     MPI_Barrier(MPI_COMM_WORLD);
 
     join_density_comm_line(densityOnGrid, _world.MPIconf);
@@ -159,8 +160,7 @@ void ParticlesArray::density_on_grid_update(){
 }
 
 void ParticlesArray::phase_on_grid_update(){ 
-    long size1 = phaseOnGrid.size_d1();
-    long size2 = phaseOnGrid.size_d2();
+    long2 size = phaseOnGrid.size();
     long i, j, pk, xk, k;
     double x, px;
     bool blounder;
@@ -170,12 +170,12 @@ void ParticlesArray::phase_on_grid_update(){
     double pdx = (x_max - x_min) / PxMax;
     double pdp = (phasePXmax -phasePXmin) / PpMax;
 
-    for(i=0; i< size1; i++){
-        for(j=0; j < size2; j++){
+    for(i = 0 ; i < size.x(); i++){
+        for(j = 0; j < size.y(); j++){
             phaseOnGrid(i,j) = 0;
         }
     }
-    for (k=0;k<particlesData.size();k++){
+    for (k = 0; k < particlesData.size(); ++k){
         particle = particlesData(k);   
         x = particle.coord.x();
         px = particle.pulse.x();
@@ -191,7 +191,7 @@ void ParticlesArray::phase_on_grid_update(){
     }
 
 
-    MPI_Allreduce ( MPI_IN_PLACE, &phaseOnGrid.data(0), size1*size2, MPI_DOUBLE, MPI_SUM, _world.MPIconf.comm_depth());
+    MPI_Allreduce ( MPI_IN_PLACE, &phaseOnGrid.data(0), size.x()*size.y(), MPI_DOUBLE, MPI_SUM, _world.MPIconf.comm_depth());
     MPI_Barrier(MPI_COMM_WORLD);
 
 }

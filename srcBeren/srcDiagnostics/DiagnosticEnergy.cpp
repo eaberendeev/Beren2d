@@ -121,7 +121,7 @@ void DiagData::calc_radiation_Pointing_avg(const Mesh &mesh,const Region &region
       i = (zondRadX[0] - region.origin) / Dx;
       for( j = 0; j < region.numCells_d2; j++){
           fieldE = fieldB = 0.;
-          for( t =  0; t < fieldEAvgLine.x_min.size_d2(); t++){
+          for( t =  0; t < fieldEAvgLine.x_min.size().y(); t++){
             fieldE += fieldEAvgLine.x_min(j,t);
             fieldB += fieldBAvgLine.x_min(j,t);
           }
@@ -137,7 +137,7 @@ void DiagData::calc_radiation_Pointing_avg(const Mesh &mesh,const Region &region
       i = (zondRadX[1]-region.origin) / Dx;
       for( j = 0; j < region.numCells_d2 ; j++){
           fieldE = fieldB = 0.;
-          for( t =  0; t < fieldEAvgLine.x_max.size_d2(); t++){
+          for( t =  0; t < fieldEAvgLine.x_max.size().y(); t++){
             fieldE += fieldEAvgLine.x_max(j,t);
             fieldB += fieldBAvgLine.x_max(j,t);
           }
@@ -152,7 +152,7 @@ void DiagData::calc_radiation_Pointing_avg(const Mesh &mesh,const Region &region
     j = zondRadY[0] / Dy;
     for ( i = 0; i < region.numCells_d1; i++){
          fieldE =  fieldB = 0.;
-        for( t =  0; t < fieldEAvgLine.y_min.size_d2(); t++){
+        for( t =  0; t < fieldEAvgLine.y_min.size().y(); t++){
             fieldE += fieldEAvgLine.y_min(i,t);
             fieldB += fieldBAvgLine.y_min(i,t);
         }
@@ -165,7 +165,7 @@ void DiagData::calc_radiation_Pointing_avg(const Mesh &mesh,const Region &region
     j = zondRadY[1] / Dy;
     for ( i = 0; i < region.numCells_d1; i++){
          fieldE =  fieldB = 0.;
-        for( t =  0; t < fieldEAvgLine.y_max.size_d2(); t++){
+        for( t =  0; t < fieldEAvgLine.y_max.size().y(); t++){
             fieldE += fieldEAvgLine.y_max(i,t);
             fieldB += fieldBAvgLine.y_max(i,t);
         }
@@ -199,7 +199,7 @@ void Writer::write_radiation_line(long timestep){
 
     static MPI_File fRadX_min,fRadX_max,fRadY_min,fRadY_max;
     MPI_Status status;
-    char filename[50];
+    char filename[80];
     int sizeDataX = (region.numCells_d1 - region.dampCells_d1[0] - region.dampCells_d1[1]);
     int sizeDataY = (region.numCells_d2 - 2*region.dampCells_d2);
     static float* floatDataX = new float[sizeDataX];
@@ -238,9 +238,11 @@ void Writer::write_radiation_line(long timestep){
       MPI_Barrier(MPIconf.comm_line());
     }
 
-    for( i = 0; i < region.numCells_d1 - region.dampCells_d1[1];i++){
-          indx = region.dampCells_d1[0];
+    for( i = 0; i < sizeDataX; i++){
+      indx = region.dampCells_d1[0];
       floatDataX[i] = float(diagData.powerRadLine.y_min(i+indx) );
+     //             std::cout << i<< " " << i+indx << "\n";
+
     }
     startWrite = MPIconf.rank_line()*sizeDataX*sizeof(float) + sizeof(float);
     sizeWrite = MPIconf.size_line()*sizeDataX*sizeof(float);
@@ -248,8 +250,8 @@ void Writer::write_radiation_line(long timestep){
 
     MPI_File_write_at(fRadY_min, startWrite, floatDataX, sizeDataX, MPI_FLOAT, &status);
     
-    for( i = 0; i < region.numCells_d1 - region.dampCells_d1[1];i++){
-     indx = region.dampCells_d1[0];
+    for( i = 0; i < sizeDataX; i++){
+      indx = region.dampCells_d1[0];
       floatDataX[i] = float(diagData.powerRadLine.y_max(i+indx) );
     }
     MPI_File_write_at(fRadY_max, startWrite, floatDataX, sizeDataX, MPI_FLOAT, &status);
@@ -258,7 +260,7 @@ void Writer::write_radiation_line(long timestep){
     startWrite = sizeDataY*sizeof(float)*currentStep;
     
     if(region.boundType_d1[0]==OPEN){
-        for(i = 0; i < region.numCells_d2 - region.dampCells_d2; i++){
+        for(i = 0; i < sizeDataY; i++){
             indx = region.dampCells_d2;
             floatDataY[i] = float(diagData.powerRadLine.x_min(i+indx) );
         }
@@ -266,7 +268,7 @@ void Writer::write_radiation_line(long timestep){
     }
 
     if(region.boundType_d1[1]==OPEN){
-        for(i = 0; i < region.numCells_d2 - region.dampCells_d2; i++){
+        for(i = 0; i < sizeDataY; i++){
             indx = region.dampCells_d2;            
             floatDataY[i] = float(diagData.powerRadLine.x_max(i+indx) );
         }

@@ -66,8 +66,9 @@ static void update_fieldsB(const Array2D<double3>& fieldE, Array2D<double3>& fie
     const double dtp = 0.5 * Dt;
     const double rdx = 1. / Dx;
     const double rdy = 1. / Dy;
-    const long size_x = fieldB.size_d1();
-    const long size_y = fieldB.size_d2();
+    const auto size = fieldB.size();
+    const long size_x = size.x();
+    const long size_y = size.y();
     double smx, smy;
 
     for( i = 0; i < size_x - 1; ++i){
@@ -121,8 +122,9 @@ void solver_FDTD_PML(Array2D<double3>& fieldE, Array2D<double3>& fieldB,
     long i, j;
     const double rdx = 1. / Dx;
     const double rdy = 1. / Dy;
-    const long size_x = fieldE.size_d1();
-    const long size_y = fieldE.size_d2();
+    const auto size = fieldE.size();
+    const long size_x = size.x();
+    const long size_y = size.y();
     double smx, smy;
 
     static Array2D<double> Ez0(2,size_y);

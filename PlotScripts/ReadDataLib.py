@@ -20,8 +20,8 @@ def ReadParameters():
       if t[0]=="Dt": SystemParameters['Dt'] = t[1]
       if t[0]=="TimeStepDelayDiag2D": SystemParameters['TimeDelay'] = t[1]
       if t[0]=="TimeStepDelayDiag1D": SystemParameters['TimeDelay1D'] = t[1]
-      if t[0]=="BUniform": SystemParameters['UniformB'] = t[1]
-  
+      if t[0]=="BUniform": SystemParameters['UniformB'] = [t[1].replace(',', '')]
+      
   with open('../PartParams.cfg', 'r') as f2:
     for line in f2:
       t = line.split()

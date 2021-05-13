@@ -18,7 +18,7 @@ void ParticlesArray::read_from_recovery(const MPI_Topology &MPIconf){
 	while (info>0){	
     result = fread(&particle, sizeof(Particle), 1, fParticles);
     assert(result == sizeof(Particle) && "Number of reading byte is incorrect");
-		particlesData.add(particle);
+		particlesData.push_back(particle);
 		--info;
 	}
 	fclose(fParticles);

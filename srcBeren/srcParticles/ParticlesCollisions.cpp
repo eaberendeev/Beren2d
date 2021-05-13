@@ -68,7 +68,7 @@ void collision_fields( ParticlesArray& particlesBasic, ParticlesArray& particles
 
 		if( Prob <= Pcoll){
 		    particle = particlesBasic(k);
-		    particlesI.particlesData.add(particle);
+		    particlesI.particlesData.push_back(particle);
 
 		    p = Uniform01()*PulseFromKev(particlesBasic.pot_I, particlesE.mass() );
 		    phi = 2.*PI*Uniform01();
@@ -80,7 +80,7 @@ void collision_fields( ParticlesArray& particlesBasic, ParticlesArray& particles
 		    #ifdef PARTICLE_MASS
 		    particle.mass = particlesE.mass();
 		    #endif
-		   particlesE.particlesData.add(particle);
+		   particlesE.particlesData.push_back(particle);
 		   particlesBasic.particlesData.del(k);
 
 		}  else ++k;

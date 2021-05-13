@@ -19,9 +19,9 @@ void Writer::output(long timestep){
     }
 
     if (timestep % TimeStepDelayDiag1D == 0){
-
         write_radiation_line(timestep);
         write_radiation_avg_line(timestep);
+
         diagData.calc_energy(_mesh,_species);
         write_energies(timestep);
         diagData.clear();                      
@@ -69,8 +69,9 @@ void DiagData::calc_fields_avg_line(const Mesh& mesh,const World& world, long ti
   long i,j,t;
   long sizeT = long(2 * PI / Dt);
   t = timestep % sizeT;
-  auto size_x = mesh.fieldE.size_d1();
-  auto size_y = mesh.fieldE.size_d2();
+  auto size = mesh.fieldE.size();
+  auto size_x = size(0);
+  auto size_y = size(1);
 
     
     j = zondRadY[0] / Dy;  
@@ -100,53 +101,10 @@ void DiagData::calc_fields_avg_line(const Mesh& mesh,const World& world, long ti
     }
 
 }
-/*
-void RWriter::write_array2D(const Array2D<double>& data, const char* filename){
-    MPI_File fData2D;
-    MPI_Status status;
-    long size1 = data.size_d1() - ADD_NODES;
-    long size2 = data.size_d2();
-    long sumSize1;
-    float info;
-    int sizeData = size1*size2;
-    
-    if ( !MPIconf.IsMasterDepth() ) return;
-
-    float* floatData = new float[size1*size2];
-
-    MPI_File_open(MPIconf.CommLine, filename, MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &fData2D);
-    
-  for( auto i = 0; i < size1; ++i ){
-     for( auto j = 0; j < size2; ++j ){
-        floatData[i*size2 + j] = float(data(i,j));
-    }
-  }
-
-
-    sumSize1 = MPIconf.accum_sum_line(size1);
-
-    if( MPIconf.RankLine == MPIconf.SizeLine -1 ){
-          info = float(sumSize1 + size1);
-          MPI_File_write_at(fData2D, 0,&info, 1,MPI_FLOAT, &status);
-          info = float(size2);
-          MPI_File_write_at(fData2D, sizeof(float),&info, 1,MPI_FLOAT, &status);
-    }
-    
-    long startWrite = sumSize1 * size2 * sizeof(float) + 2 * sizeof(float);
-        
-    MPI_File_write_at(fData2D, startWrite, floatData, sizeData, MPI_FLOAT, &status);
-    MPI_File_close(&fData2D);
-  
-  delete[] floatData;
-
-  
-}*/
-
 void write_array2D(const Array2D<double>& data, long size1, long size2, const char* filename, const MPI_Topology& MPIconf){
     MPI_File fData2D;
     MPI_Status status;
-    //long size1 = data.size_d1() - ADD_NODES;
-    //long size2 = data.size_d2();
+
     long sumSize1;
     float info;
     int sizeData = size1*size2;

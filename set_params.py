@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0, "./Scripts")
 from setInitParams import *
 
-DirName = "Res_Beren2D_1.0_2Beam"
+DirName = "Res_Beren2D_1.0"
 
 
 DampType = enum("NONE","DAMP","PML")
@@ -123,7 +123,7 @@ zondRadX = [Dx * (DampCellsX_glob[0] + 10), Dx * (NumCellsX_glob - DampCellsX_gl
 PxMax = 800 // NumAreas
 PpMax = 800
 
-MaxSizeOfParts=4*NumPartPerCell*PlasmaCellsX_glob*PlasmaCellsY_glob/NumProcs+1
+MaxSizeOfParts=NumPartPerCell*PlasmaCellsX_glob*PlasmaCellsY_glob/NumProcs+1
 
 
 NumOfPartSpecies = 0
@@ -451,8 +451,7 @@ setConst(SysParams,'const double','SmoothMassSize',[SmoothMassSize],None)
 
 if DEBUG == 0:
     setConst(DefineParams,'#define','NDEBUG',[' '],None)
-else:
-    setConst(DefineParams,'#define','DEBUG',[DEBUG],None)
+setConst(DefineParams,'#define','DEBUG',[DEBUG],None)
 if PARTICLE_MASS:
     setConst(DefineParams,'#define','PARTICLE_MASS',[1],None)
 if PARTICLE_MPW:

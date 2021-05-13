@@ -164,106 +164,148 @@ struct Array2D{
     Array2D(long2 nn){
        allocate(nn(0),nn(1));
     }
-    Array2D(Array2D &&other): _data{other._data}, _size_d1{other._size_d1}, _size_d2{other._size_d2}{
+    Array2D(Array2D &&other): _data{other._data}, _size1{other._size1}, _size2{other._size2}{
         other._data = nullptr;
-        other._size_d1 = other._size_d2 = 0; 
+        other._size1 = other._size2 = 0; 
     }
     Array2D(){
         _data = nullptr;
-    	_size_d1 = 0.;
-    	_size_d2 = 0.;
+        _size1 = _size2 = 0; 
     }
 	
     void allocate(long n1, long n2){
     	_data = new T[ n1 * n2];
-    	_size_d1 =  n1;
-    	_size_d2 =  n2;
+    	_size1 = n1;
+    	_size2 = n2;
     }
     
     void clear(){
-        for(auto i = 0; i<_size_d1*_size_d2; ++i){
-            _data[i]=0.;
+        for(auto i = 0; i < capacity(); ++i){
+            _data[i] = 0.;
         }
-
     }
-	void erase(){
+	void free(){
         if (_data != nullptr)
             delete[] _data;
-        _size_d1 = 0.;
-        _size_d2 = 0.;
+        _size1 = _size2 = 0.;
     }
+    
     ~Array2D(){
-	   erase();
+	   free();
     }
     Array2D<T>& operator=(T s) {
-        for(auto i = 0; i <_size_d1*_size_d2; ++i){
+        for(auto i = 0; i < capacity(); ++i){
             _data[i] = s ;
         }
         return (*this);
     }
 
     Array2D<T>& operator=(const Array2D<T>& array2D) {
-        assert(_size_d1*_size_d2 == array2D._size_d1*array2D._size_d2);
-        for(auto i = 0; i < _size_d1*_size_d2; ++i){
+        assert( capacity() == array2D.capacity() && "Array 2D sizes do not match!\n");
+        for(auto i = 0; i < capacity(); ++i){
             _data[i] = array2D._data[i] ;
         }
         return (*this);
     }
+    Array2D<T>& operator=(const Array2D<T>&& other) {
+        //assert( capacity() == other.capacity() );
+        
+        if(&other == this) return (*this);
+
+        free();
+        _size1 = other._size1;
+        _size2 = other._size2;
+        _data = other._data;
+        other._data = nullptr;
+        other._size1 = other._size2 = 0;
+        
+        return (*this);
+    }
+
     Array2D<T>& operator-=(const Array2D<T>& array2D) {
-        assert(_size_d1*_size_d2 == array2D._size_d1*array2D._size_d2);
-        for(auto i = 0; i < _size_d1*_size_d2; ++i){
+        assert( capacity() == array2D.capacity()  && "Array 2D sizes do not match!\n");
+        for(auto i = 0; i < capacity(); ++i){
             _data[i] -= array2D._data[i] ;
         }
         return (*this);
     }
-        Array2D<T>& operator+=(const Array2D<T>& array2D) {
-        assert(_size_d1*_size_d2 == array2D._size_d1*array2D._size_d2);
-        for(auto i = 0; i < _size_d1*_size_d2; ++i){
+    
+    Array2D<T>& operator+=(const Array2D<T>& array2D) {
+        assert( capacity() == array2D.capacity()  && "Array 2D sizes do not match!\n");
+        for(auto i = 0; i < capacity(); ++i){
             _data[i] += array2D._data[i] ;
         }
         return (*this);
     }
     	
     T& operator() (long i, long j) {
-	return _data[i * _size_d2 + j];
+    	#if DEBUG > 0 
+    		if ( capacity() <= i * _size2  + j ||  i * _size2  + j < 0 ){
+    			std::string msg = "IndexError2";
+    			std::cout << msg << "\n";
+    			throw msg;
+    		};
+    	#endif
+		
+		return _data[i * _size2 + j];
     }
 
     const T& operator() (long i, long j) const{	
-	return _data[i * _size_d2 + j];
+    	#if DEBUG > 0 
+    		if ( capacity() <= i * _size2  + j ||  i * _size2  + j < 0 ){
+    			std::string msg = "IndexError2";
+    			std::cout << msg << "\n";
+    			throw msg;
+    		};
+    	#endif
+    	return _data[i * _size2 + j];
     }
     
-    T& data(long i) {return _data[i];}
-    const T& data(long i) const {return _data[i];}
-
-    long size_d1() const{
-        return _size_d1;
+    T& data(long i) {
+    	#if DEBUG > 0 
+    		if ( capacity() <= i || i < 0 ){
+    			std::string msg = "IndexError2";
+    			std::cout << msg << "\n";
+    			throw msg;
+    		};
+    	#endif
+    	return _data[i];
     }
-    long size_d2() const{
-        return _size_d2;
-    }    
+    const T& data(long i) const {
+    	#if DEBUG > 0 
+    		if ( capacity() <= i || i < 0){
+    			std::string msg = "IndexError2";
+    			std::cout << msg << "\n";
+    			throw msg;
+    		};
+    	#endif
+    	return _data[i];
+    }
+
     long2 size() const{
-        return long2(_size_d1,_size_d2);
+        return long2(_size1,_size2);
+    }
+    long capacity() const{
+    	return _size1*_size2;
     }
     T sum_d2(long i) const{
         T sum = 0;
-        for( long t =  0; t < _size_d2; ++t){
-          sum += _data[i * _size_d2 + t];
+        for( auto t =  0; t < _size2; ++t){
+          sum += _data[i * _size2 + t];
         }
         return sum;
     }
 
 protected:
     T* _data;
-    long _size_d1, _size_d2;
+    long _size1, _size2;
 };
 
 template <typename T> 
 struct Array1D{
-    T *_data;
-    long _size;
     
-    Array1D(std::size_t sizeDim){
-       allocate(sizeDim);
+    Array1D(long size){
+       allocate(size);
     }
     Array1D(Array1D &&other): _data{other._data}, _size{other._size} {
         other._data = nullptr;
@@ -279,38 +321,114 @@ struct Array1D{
     }
     
     void clear(){
-        for(auto i = 0; i<_size; ++i){
-            _data[i]=0.;
+        for(auto i = 0; i <_size; ++i){
+            _data[i] = 0.;
         }
     }
-    void erase(){
-        delete[] _data;
+    void free(){
+    	if (_data != nullptr)
+        	delete[] _data;
         _size = 0.;
     }
     
     Array1D<T>& operator=(T s) {
-        for(auto i = 0; i <_size; ++i){
+        for(auto i = 0; i < _size; ++i){
             _data[i] = s ;
         }
         return (*this);
     }
 
+    Array1D<T>& operator=(const Array1D<T>& other) {
+        assert( capacity() == other.capacity() && "Array 1D sizes do not match!\n");
+        for(auto i = 0; i < capacity(); ++i){
+            _data[i] = other._data[i] ;
+        }
+        return (*this);
+    }
+
+    Array1D<T>& operator-=(const Array1D<T>& other) {
+        assert( capacity() == other.capacity()  && "Array 1D sizes do not match!\n");
+        for(auto i = 0; i < capacity(); ++i){
+            _data[i] -= other._data[i] ;
+        }
+        return (*this);
+    }
+    
+    Array1D<T>& operator+=(const Array1D<T>& other) {
+        assert( capacity() == other.capacity()  && "Array 1D sizes do not match!\n");
+        for(auto i = 0; i < capacity(); ++i){
+            _data[i] += other._data[i] ;
+        }
+        return (*this);
+    }
+    Array1D<T>& operator=(const Array1D<T>&& other) {
+        
+        if( &other == this) return (*this);
+
+        free();
+        _size = other._size;
+        _data = other._data;
+        other._data = nullptr;
+        other._size = 0;
+        return (*this);
+    }
     ~Array1D(){
-        erase();
+        free();
     }
     
     T& operator() (long i) {
+    	#if DEBUG > 0 
+    		if ( capacity() <= i ||  i < 0 ){
+    			std::string msg = "IndexError";
+    			std::cout << msg << ": index = " << i <<". capacity = "<< capacity() << "\n";
+    			throw msg;
+    		};
+    	#endif    	
         return _data[i];
     }
 
     const T& operator() (long i) const{ 
+    	#if DEBUG > 0 
+    		if ( capacity() <= i ||  i < 0 ){
+    			std::string msg = "IndexError";
+    			std::cout << msg << "\n";
+    			throw msg;
+    		};
+    	#endif      	
         return _data[i];
     }
     long size() const{
         return _size;
     }
-};
+    long capacity() const{
+        return _size;
+    }
+    T& data(long i) {
+    	#if DEBUG > 0 
+    		if ( capacity() <= i ||  i < 0 ){
+    			std::string msg = "IndexError";
+    			std::cout << msg << "\n";
+    			throw msg;
+    		};
+    	#endif  
+    	return _data[i];
+    }
+    const T& data(long i) const {
+    	#if DEBUG > 0 
+    		if ( capacity() <= i ||  i < 0 ){
+    			std::string msg = "IndexError";
+    			std::cout << msg << "\n";
+    			throw msg;
+    		};
+    	#endif  
+    	return _data[i];
+    }  
 
+protected:
+    T *_data;
+    long _size;  
+};
+/*
 template <typename T> 
 struct Array{
 
@@ -329,7 +447,7 @@ struct Array{
         arr._size = 0;
     }
     ~Array(){
-		erase();
+		free();
     }
 		
     void allocate(long maxSize){
@@ -338,17 +456,17 @@ struct Array{
     }
 
     void clear(){
-        for (auto i = 0; i < _maxSize;++i)
-		  _data[i] = 0.;
+        _size = 0;
     }	
 	
-    void erase(){
+    void free(){
         if( _data!= nullptr)
             delete[] _data;
+        _size = 0;
     }   
     
 
-	void add(const T& elem){
+	void push_back(const T& elem){
 	    _data[_size] = elem;
 	    ++_size;
 	}
@@ -360,8 +478,8 @@ struct Array{
     long size() const{
     	return _size;
     }
-    long& size(){
-        return _size;
+    void resize(long newSize){
+        _size = newSize;
     }
     long capacity() const{
         return _maxSize;
@@ -373,84 +491,37 @@ struct Array{
     const T& operator() (long i) const{
 		return _data[i];
     }
-    T pop(){
-        --_size;
-        return _data[_size];
+    T back(){
+        return _data[_size-1];
     }
-
+    void pop_back(){
+        --_size;
+    }
         T* _data;
         long _size, _maxSize;
 };
-/*
-template <typename T> 
-struct Vector{
-
-    Vector(long maxSize){
-        _data.reserve(maxSize);
+*/
+template <class T>
+struct Array : std::vector<T> {
+    using std::vector<T>::reserve;
+    using std::vector<T>::size;
+    using std::vector<T>::pop_back;
+    using std::vector<T>::erase;
+    Array(long maxSize){
+        reserve(maxSize);
         //_size = 0;
-    }
-    
-    Vector(){
-        //_data = nullptr;
-        //_maxSize = 0;
-        //_size = 0;
-    };
-    Vector(Vector &&arr): _data(arr._data), _size(arr._size) {
-        //arr._data = nullptr;
-        //arr._size = 0;
-    }
-    ~Vector(){
-        erase();
-    }
-        
-    //void allocate(long maxSize){
-     //   _data = new T[maxSize];
-     //   _maxSize = maxSize;
-    //}
-
-    void clear(){
-        _data.clear();
-      //  for (auto i = 0; i < _maxSize;++i)
-       //   _data[i] = 0.;
-    }   
-    
-    //void erase(){
-    //    if( _data!= nullptr)
-    //        delete[] _data;
-    //}   
-    
-
-    void push_back(const T& elem){
-        _data.push_back(elem);
-        //++_size;
-    }
-    
-    void del(long k){
-//        --_size;
-        _data[k] = _data.back();
-        _data.pop_back();
-    }
-    long size() const{
-        return _data.size();
-    }
-    long& size(){
-        return _size;
-    }
-    long capacity() const{
-        return _data.capacity();
-    }
+    }    
     T& operator() (long i) {
-        return _data[i];
+        return (*this)[i];
     }
 
     const T& operator() (long i) const{
-        return _data[i];
+        return (*this)[i];
+    }
+    void del(long k){
+        (*this)[k] = (*this)[ size()-1];
+        pop_back();
     }
 
-
-        std::vector<T> _data;
-        //long _size, _maxSize;
-};*/
-
-
+};
 #endif 

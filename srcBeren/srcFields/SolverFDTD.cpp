@@ -7,9 +7,9 @@ static void update_fieldsB(const Array2D<double3>& fieldE, Array2D<double3>& fie
     const double dtp = 0.5 * Dt;
     const double rdx = 1. / Dx;
     const double rdy = 1. / Dy;
-    const long size_d1 = fieldB.size_d1();
-    const long size_d2 = fieldB.size_d2();
-	
+    const auto size = fieldB.size();
+    const long size_d1 = size.x();
+    const long size_d2 = size.y();
 
     for( i = 0; i < size_d1 - 1; ++i ){
 		for( j = 0; j < size_d2 - 1; ++j ){
@@ -35,8 +35,9 @@ void solver_FDTD(Array2D<double3>& fieldE, Array2D<double3>& fieldB, const Array
     long i, j;
     const double rdx = 1. / Dx;
     const double rdy = 1. / Dy;
-    const long size_d1 = fieldE.size_d1();
-    const long size_d2 = fieldE.size_d2();
+    const auto size = fieldE.size();
+    const long size_d1 = size.x();
+    const long size_d2 = size.y();
     static Array2D<double> Ez0(2,size_d2);
     static Array2D<double> Ey0(2,size_d2);
 

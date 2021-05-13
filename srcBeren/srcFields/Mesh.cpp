@@ -30,10 +30,9 @@ void Mesh::set_fields(){
 } 
 
 void Mesh::set_uniform_fields(){
-  auto size_x = fieldE.size_d1();
-  auto size_y = fieldE.size_d2();
-  for( auto i = 0; i < size_x; ++i){
-    for( auto j = 0; j < size_y; ++j){
+  const long2 size = fieldE.size();
+  for( auto i = 0; i < size.x(); ++i){
+    for( auto j = 0; j < size.y(); ++j){
       fieldE(i,j) = 0;
       fieldB(i,j).x() = BUniform[0];
       fieldB(i,j).y() = BUniform[1];
@@ -44,10 +43,10 @@ void Mesh::set_uniform_fields(){
 
 double calc_energy_field(const Array2D<double3>& field){
   double potE = 0;
-  long i_max = field.size_d1() - ADD_NODES;
-  long j_max = field.size_d2() - ADD_NODES;
-  for(auto i = 0; i < i_max; ++i){
-    for(auto j = 0; j < j_max; ++j){
+  const long2 size = field.size();
+
+  for(auto i = 0; i < size.x(); ++i){
+    for(auto j = 0; j < size.y(); ++j){
       potE += dot(field(i,j),field(i,j) );      
     }
   }
@@ -57,15 +56,16 @@ double calc_energy_field(const Array2D<double3>& field){
 
 
 void Mesh::reduce_current(const MPI_Topology &MPIconf){
-
+  const long2 size = fieldJ.size();
+  const long capacity = fieldJ.capacity();
   int left, right;
-  int tag = 1;
+  int tag = 2;
   MPI_Status status;
-  int bufSize = ADD_NODES * fieldJ.size_d2();
+  int bufSize = ADD_NODES * size.y();
   long sendIndx; 
   static double3 *recvBuf = new double3[bufSize];
   
-  MPI_Allreduce ( MPI_IN_PLACE, &fieldJ.data(0), 3*fieldJ.size_d1()*fieldJ.size_d2(), MPI_DOUBLE, MPI_SUM, MPIconf.comm_depth() ) ;
+  MPI_Allreduce ( MPI_IN_PLACE, &fieldJ.data(0), 3*capacity, MPI_DOUBLE, MPI_SUM, MPIconf.comm_depth() ) ;
   
   MPI_Barrier(MPI_COMM_WORLD);
 
@@ -81,7 +81,7 @@ void Mesh::reduce_current(const MPI_Topology &MPIconf){
     left = MPIconf.size_line() - 1;
 
 
-  sendIndx = fieldJ.size_d2()*fieldJ.size_d1()-bufSize;
+  sendIndx = capacity - bufSize;
   // fromRight to Left
   MPI_Sendrecv(&fieldJ.data(sendIndx), 3*bufSize, MPI_DOUBLE_PRECISION, right, tag, 
                            recvBuf, 3*bufSize, MPI_DOUBLE_PRECISION, left, tag, 
@@ -103,9 +103,9 @@ void exchange_fieldsE(Array2D<double3>& fieldE, const MPI_Topology &MPIconf){
 
   int tag = 1;
   MPI_Status status;
-  const long size_x = fieldE.size_d1();
-  const long size_y = fieldE.size_d2();
-  const long bufSize = size_y; 
+  const long2 size = fieldE.size();
+
+  const long bufSize = size.y(); 
   long sendIndx, recvIndx; 
   static double3 *recvBuf = new double3[bufSize];
   long shift = 2 * SHAPE_SIZE - 1;
@@ -113,29 +113,29 @@ void exchange_fieldsE(Array2D<double3>& fieldE, const MPI_Topology &MPIconf){
   auto right = MPIconf.next_line();
   auto left = MPIconf.prev_line();
 
-  sendIndx = (size_x-shift)*size_y;
+  sendIndx = (size.x()-shift)*size.y();
   // fromRight to Left
   
   MPI_Sendrecv(&fieldE.data(sendIndx), 3*bufSize, MPI_DOUBLE_PRECISION, right, tag, 
                            recvBuf, 3*bufSize, MPI_DOUBLE_PRECISION, left, tag, 
                            MPIconf.comm_line(), &status);
   if( !MPIconf.is_first_line() ){
-      for (auto i = 0; i< bufSize; i++){
+      for (auto i = 0; i < bufSize; i++){
         fieldE.data(i) = recvBuf[i];
       }
   }
   
-  sendIndx = (shift-1)*size_y;
+  sendIndx = (shift-1)*size.y();
   MPI_Sendrecv(&fieldE.data(sendIndx), 3*bufSize, MPI_DOUBLE_PRECISION,left , tag, 
                            recvBuf, 3*bufSize, MPI_DOUBLE_PRECISION, right, tag, 
                            MPIconf.comm_line(), &status);
   
-  recvIndx = (size_x-1)*size_y;  
+  recvIndx = (size.x()-1)*size.y();  
      
   if( !MPIconf.is_last_line() ){
 
-      for (auto i = 0; i< bufSize; i++){
-      fieldE.data(recvIndx+i) = recvBuf[i];
+      for (auto i = 0; i < bufSize; i++){
+        fieldE.data(recvIndx+i) = recvBuf[i];
       }
   }
   
@@ -256,7 +256,8 @@ double3 Mesh::get_fieldE_in_pos(const double2& r)  const{
 
 
 void Mesh::update(long timestep){
-        fieldB -= fieldB0;
+    
+    fieldB -= fieldB0;
 
     laser_source(timestep);
     
@@ -267,6 +268,7 @@ void Mesh::update(long timestep){
     #elif DAMP_FIELDS == PML
       solver_FDTD_PML(fieldE, fieldB,fieldEp, fieldBp, fieldJ, _world);
     #endif
+    
     fieldB += fieldB0;
 
 }
