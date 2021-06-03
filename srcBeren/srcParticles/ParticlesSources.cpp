@@ -3,7 +3,7 @@
 void ParticlesArray::source_uniform_from_bound(long timestep){
     double energyInj = 0;
 	Particle particle;
-	long i;//, kmax;
+	long i;
 	double gama;
 	double pz,x,y,px,py;
 	double vb = velocity;
@@ -14,21 +14,20 @@ void ParticlesArray::source_uniform_from_bound(long timestep){
 
 	if(!( LeaftInj || RightInj )) return;
 
-	//kmax = size();
-
 	for(i = 0; i < numInj; ++i){
 
 		x = Dx*Uniform01();
-		y =  0.5 * (Dy*NumCellsY_glob - width) + width*Uniform01();
-				
-		px = vb / sqrt(1.0-vb*vb);
-		px += Gauss(temperature);
-		py = Gauss(temperature);
-		pz = Gauss(temperature);
+
 		
-		bool CondInj = x <= Dt*fabs(px / sqrt(1. + px*px + py*py + pz * pz) );
+		bool CondInj = x <= Dt*fabs(vb);
 		
 		if( !CondInj ) continue;
+			y =  0.5 * (Dy*NumCellsY_glob - width) + width*Uniform01();
+				
+			px = vb / sqrt(1.0-vb*vb);
+			px += Gauss(temperature);
+			py = Gauss(temperature);
+			pz = Gauss(temperature);
 
 				particle.coord.y() = y ;
 				particle.pulse = double3(px,py,pz);

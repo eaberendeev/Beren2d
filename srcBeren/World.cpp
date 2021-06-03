@@ -15,7 +15,7 @@
   }
 #else
   double Uniform01(){
-    return (double)(rand())/RAND_MAX ;
+    return (double)(rand() + 1.)/ ( (double)RAND_MAX +1.) ;
   }
   void SetRandSeed(int val){
       srand(val);

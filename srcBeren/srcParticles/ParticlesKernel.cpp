@@ -30,73 +30,6 @@ void addFromBuf(Array<Particle>& particlesData,Array<Particle>& ParticlesBuf, co
   }
 }
 
-/*
-
-void CopyToBuf(Particle& particleSource, Array<Particle>& ParticlesBuf, const Region& region){
-  Particle particle = particleSource;
-  particle.placeInWorld(region);
-  ParticlesBuf.add(particle);
-}
-
-void addFromBuf(Array<Particle>& particlesData,Array<Particle>& ParticlesBuf, const Region& domain){
-  	Particle particle;
- 	while( ParticlesBuf.size() > 0){
-  	   	particle = ParticlesBuf.pop();
-		particle.placeInRegion(domain);
-		particlesData.add(particle);
-  }
-}*/
-
-
-/*
-void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& ParticlesBufRight, const MPI_Topology& MPIconf){
-  const long maxSize = ParticlesBufLeft.capacity();
-  static Array<Particle> RecvBufLeft(maxSize);
-  static Array<Particle> RecvBufRight(maxSize);
-  int left, right;
-  int tag = 2;
-  long k;
-  long sizeParticleStruct = iround(sizeof(Particle) / sizeof(double));
-  MPI_Status status;
-  
-  if (MPIconf.RankLine < MPIconf.SizeLine - 1)
-    right = MPIconf.RankLine + 1;
-  else
-    right = 0;
-  
-  if (MPIconf.RankLine > 0)
-    left = MPIconf.RankLine - 1;
-  else
-    left = MPIconf.SizeLine - 1;
-
-
-  MPI_Sendrecv(&ParticlesBufLeft._size, 1, MPI_LONG, left, tag, 
-                           &RecvBufRight._size, 1, MPI_LONG, right, tag, 
-                           MPIconf.CommLine, &status);
-  MPI_Sendrecv(&ParticlesBufRight._size, 1, MPI_LONG, right, tag, 
-                           &RecvBufLeft._size, 1, MPI_LONG, left, tag, 
-                           MPIconf.CommLine, &status);
-
-  //MPI_Barrier(MPIconf.CommLine);
-  MPI_Sendrecv(ParticlesBufLeft._data, (ParticlesBufLeft._size + 1) *  sizeParticleStruct, MPI_DOUBLE_PRECISION, left, tag, 
-                           RecvBufRight._data, (RecvBufRight._size + 1) *  sizeParticleStruct, MPI_DOUBLE_PRECISION, right, tag, 
-                           MPIconf.CommLine, &status);
-  MPI_Sendrecv(ParticlesBufRight._data, (ParticlesBufRight._size + 1) *  sizeParticleStruct, MPI_DOUBLE_PRECISION, right, tag, 
-                           RecvBufLeft._data, (RecvBufLeft._size + 1) *  sizeParticleStruct, MPI_DOUBLE_PRECISION, left, tag, 
-                           MPIconf.CommLine, &status);
-   // MPI_Barrier(MPIconf.CommLine);
-
-  for(k = 0; k< RecvBufLeft.size(); k++){
-   ParticlesBufLeft._data[k] = RecvBufLeft._data[k];
-  }
-   ParticlesBufLeft._size = RecvBufLeft._size;
-   
-   for(k = 0; k< RecvBufRight.size(); k++){
-      ParticlesBufRight._data[k] = RecvBufRight._data[k]; 
-  }
-     ParticlesBufRight._size = RecvBufRight._size;
-
-}*/
 
 void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& ParticlesBufRight, const MPI_Topology& MPIconf){
   const long maxSize = ParticlesBufLeft.capacity();
@@ -123,6 +56,7 @@ void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& Pa
                            &guestLeft, 1, MPI_LONG, left, tag, 
                            MPIconf.comm_line(), &status);
 
+
   //MPI_Barrier(MPIconf.CommLine);
   MPI_Sendrecv(&ParticlesBufLeft(0), (sizeLeft + 1) *  sizeParticleStruct, MPI_DOUBLE_PRECISION, left, tag, 
                            &RecvBufRight(0), (guestRight + 1) *  sizeParticleStruct, MPI_DOUBLE_PRECISION, right, tag, 
@@ -143,6 +77,169 @@ void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& Pa
   	}
 
 }
+
+
+void current_in_cell(double2 r, double2 r1, long indx, long indy, double vz,double koeff, Array2D<double3>& fieldJ){
+	double dx = r1.x() - r.x();
+	double dy = r1.y() - r.y();
+	double sx =  (0.5*(r1.x() + r.x() ) - (indx-1)*Dx ) / Dx;
+	double sy =  (0.5*(r1.y() + r.y() ) - (indy-1)*Dy ) / Dy;
+
+	fieldJ(indx,indy).x()     += koeff * dx *  (1-sy ); 
+	fieldJ(indx,indy+1).x()   += koeff * dx * (sy ); 
+
+	fieldJ(indx,indy ).y()     += koeff * dy *  (1-sx ) ; 
+	fieldJ(indx+1,indy).y()   += koeff * dy * (  sx  ); 
+
+	fieldJ(indx,indy).z()     += koeff * vz*Dt * (  (1-sx ) * (1-sy ) + dx*dy/(12*Dx*Dy) ); 
+	fieldJ(indx,indy+1).z()   += koeff * vz*Dt * (  (1-sx ) * sy      - dx*dy/(12*Dx*Dy) ); 
+	fieldJ(indx+1,indy).z()   += koeff * vz*Dt * (  sx      * (1-sy ) - dx*dy/(12*Dx*Dy) ); 
+	fieldJ(indx+1,indy+1).z() += koeff * vz*Dt * (  sx      * sy      + dx*dy/(12*Dx*Dy) ); 
+}
+
+void push_pic(double2& POS, double3& PULS, long q, double mass, double mpw, const Array2D<double3>& fieldE, \
+		   const Array2D<double3>& fieldB, Array2D<double3>& fieldJ){
+  	constexpr auto SMAX = 2*SHAPE_SIZE;	
+	long xk, yk, indx, indy,indx1, indy1,indx_n, indy_n;
+	long n,m,k;
+	double gama;
+	double3 US,U1,U2,T,C;
+	double xn, yn;
+	double xx,yy,vs,vs1;
+	double xx_n, yy_n;	
+	double a,b;
+	double sx0,sy0,sdx0,sdy0;
+	double sx1,sy1,sdx1,sdy1;
+	double xp,yp,zp,s;
+	alignas(64) double3 E;
+	alignas(64) double3 B;
+
+	double2 POS1;
+	const double rdx = 1. / Dx;
+	const double rdy = 1. / Dy;
+	const double dtp = 0.5 * Dt;
+	const double koeff = q / (Dt*Dx*Dy) * mpw;
+	int dir; 
+	xx = POS.x() * rdx;
+	yy = POS.y() * rdy;
+
+	indx = long(xx)+1.;
+	indy = long(yy)+1.;
+
+	indx1 = long(xx+0.5);
+	indy1 = long(yy+0.5);
+
+    sx1 = (xx - indx+1);
+    sy1 = (yy - indy+1);
+
+    sdx1 = (xx - indx1+0.5);
+    sdy1 = (yy - indy1+0.5);
+
+
+    sx0 = 1. - sx1;
+    sy0 = 1. - sy1;
+    sdx0 = 1. - sdx1;
+    sdy0 = 1. - sdy1;
+
+	E.x() += sdx0 * ( sy0 *  fieldE(indx1,indy).x() 
+		          + sy1 * fieldE(indx1,indy+1).x() ) 
+			+ sdx1 * ( sy0 * fieldE(indx1+1,indy).x() 
+		          + sy1 *  fieldE(indx1+1,indy+1).x()  );
+
+	E.y() += sx0 * ( sdy0 *  fieldE(indx,indy1).y()  
+		          + sdy1 * fieldE(indx,indy1+1).y() )  
+			+ sx1 * ( sdy0 *  fieldE(indx+1,indy1).y()  
+		          + sdy1 *  fieldE(indx+1,indy1+1).y()  );
+
+	E.z() += sx0 * ( sy0 *  fieldE(indx,indy).z()  
+		          + sy1 * fieldE(indx,indy+1).z() ) 
+			+ sx1 * ( sy0 * fieldE(indx+1,indy).z()  
+		          + sy1 *  fieldE(indx+1,indy+1).z()  );
+
+	B.x() += sx0 * ( sdy0 * fieldB(indx,indy1).x() 
+		           + sdy1 * fieldB(indx,indy1+1).x() ) 
+		   + sx1 * ( sdy0 * fieldB(indx+1,indy1).x() 
+		           + sdy1 * fieldB(indx+1,indy1+1).x() );
+
+	B.y() += sdx0 * ( sy0 * fieldB(indx1,indy).y()
+		          + sy1 * fieldB(indx1,indy+1).y() ) 
+			+ sdx1 * ( sy0 * fieldB(indx1+1,indy).y() 
+		          + sy1 * fieldB(indx1+1,indy+1).y() );
+
+	B.z() += sdx0 * ( sdy0 * fieldB(indx1,indy1).z()  
+		          + sdy1 *fieldB(indx1,indy1+1).z() ) 
+			+ sdx1 * ( sdy0 * fieldB(indx1+1,indy1).z()  
+		          + sdy1 * fieldB(indx1+1,indy1+1).z() );
+
+	U1 = PULS + q * dtp * E;
+	a = q * dtp / sqrt(1. + dot(U1,U1) );
+	T = a * B;
+	b = 2. / (1. + dot(T,T) );
+	C = b * T;
+		
+	US = U1 + cross(U1,T);
+		
+	U2 = U1 + cross(US,C);
+		
+	PULS = U2 + q * dtp * E;
+		
+	gama = 1. / sqrt(mass * mass + dot(PULS,PULS) );
+			
+	xn = POS.x() + Dt * PULS.x() * gama;
+	yn = POS.y() + Dt * PULS.y() * gama;
+
+	POS1 = double2(xn,yn);
+	xx_n = POS1.x() * rdx;
+	yy_n = POS1.y() * rdy;
+
+	indx_n = long(xx_n+1.);
+	indy_n = long(yy_n+1.);
+
+	bool mx = indx - indx_n;
+	bool my = indy - indy_n;
+
+	dir = 4*mx + 2*my;
+	if (!dir){
+		current_in_cell(POS, POS1, indx, indy, PULS.z() * gama,koeff, fieldJ);
+	}
+	else{
+		switch (dir){
+
+			case 2: // y cell intersection
+				yp = Dy*(0.5*(indy_n + indy) - 0.5);
+				s = (yp - POS.y())/(POS1.y() - POS.y() );
+				xp = POS.x() + s*(POS1.x()-POS.x() );
+				vs = PULS.z() * gama * s;
+				vs1 = PULS.z() * gama - vs;
+				break;
+			case 4: // x cell intersection 
+				xp = Dx*(0.5*(indx_n + indx) - 0.5);
+				s = (xp - POS.x())/(POS1.x() - POS.x() );
+				yp = POS.y() + s*(POS1.y()-POS.y() );
+				vs = PULS.z() * gama * s;
+				vs1 = PULS.z() * gama - vs;
+				break;	
+			case 6: //x and y intersection
+				xp = Dx*(0.5*(indx_n + indx) - 0.5);
+				yp = Dy*(0.5*(indy_n + indy) - 0.5);
+				s = ( (POS1.x()-POS.x()) * (xp-POS.x()) + (POS1.y()-POS.y()) * (yp-POS.y()) )
+				/ ( (POS1.x()-POS.x()) * (POS1.x()-POS.x()) + (POS1.y()-POS.y()) * (POS1.y()-POS.y()) );
+				vs = PULS.z() * gama * s;
+				vs1 = PULS.z() * gama - vs;
+				break;
+			default: 
+				xp = -1;
+				yp = -1;
+				zp = -1;
+				std::cout << "Error in calculation cell intersection\n";
+		}
+		current_in_cell(POS, double2(xp,yp), indx, indy,vs,koeff, fieldJ);
+		current_in_cell(double2(xp,yp), POS1, indx_n, indy_n, vs1,koeff, fieldJ);
+	}
+
+	POS = POS1;
+}
+
 
 void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Array2D<double3>& fieldE, \
 		   const Array2D<double3>& fieldB, Array2D<double3>& fieldJ){
@@ -176,11 +273,6 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 
 	xk = long(xx);
 	yk = long(yy);
-
-	//if(ik<0 || jk < 0 || ik>NumCellsR || jk > NumCellsZ){
-		//	cout << "err " << r << " " << z << " " << pr << " " << qDens << endl;  //indx=ik-1+n+dlinax;
-		//	exit(66);
-		//}
 	
 	for(n = 0; n < SMAX; ++n){
 		arg = -xx + double(xk - CELLS_SHIFT + n);
@@ -262,7 +354,6 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 
 
 void ParticlesArray::move(Mesh& mesh,long timestep){
-	long k;
 	double2 r;
 	double3 p;
 	Particle particle;
@@ -275,16 +366,19 @@ void ParticlesArray::move(Mesh& mesh,long timestep){
 	
 	if (charge == 0) return;
 
-	k=0;
+	long k = 0;
+	long kmax = size();
 
-	while (k < size() ) {
+	while (k < kmax ) {
 		r = particlesData(k).coord;
 		p = particlesData(k).pulse;
 
 
-
-		push(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);
-		
+		#if SHAPE == 1
+			push_pic(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);
+		#else
+			push(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);
+		#endif
 		if( option.boundResumption == 1){
 
 		  layer = layer_resumption_left(_world.region);
@@ -309,7 +403,7 @@ void ParticlesArray::move(Mesh& mesh,long timestep){
 		k++;
 	}
 	
-	k=0;
+	k = 0;
 	while (k < size()) {
 
 		p = particlesData(k).pulse;
@@ -380,9 +474,13 @@ void ParticlesArray::move_virt(Mesh& mesh,long timestep){
 			y = particlesData(k).coord.y();
 			p = particlesData(k).pulse;
 
-		r = double2(x,y);	
-		push(r, p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);		
-	}
+			r = double2(x,y);	
+			#if SHAPE == 1
+				push_pic(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);
+			#else
+				push(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);
+			#endif	
+		}
 		
 		k++;
 	}
