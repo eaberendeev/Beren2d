@@ -5,7 +5,7 @@ import collections
 
 def ReadParameters():
   SystemParameters = {}
-  ParticlesParameters={}
+  ParticlesParameters=collections.OrderedDict()
   
   with open('../SysParams.cfg', 'r') as f1:
     for line in f1:
@@ -34,7 +34,7 @@ def ReadParameters():
   return SystemParameters
 
 def ReadFieldsFile(WorkDir,SystemParameters,TimeStep):
-	FieldsTitles=['Ex','Ey','Ez','Bx','By','Bz']
+	FieldsTitles=['Ex','Ey','Ez','Bx','By','Bz','Jx','Jy','Jz']
 	#открыли файл
 	FieldsName=WorkDir+'Fields/Diag2D/'+'Field2D'+TimeStep
 	file = open(FieldsName, 'rb')
@@ -45,24 +45,25 @@ def ReadFieldsFile(WorkDir,SystemParameters,TimeStep):
 	Nz=int(Prop[1])
 	size=str(int(Nr)*int(Nz))
 	print(Nr,Nz,size,SystemParameters['2D_Diag_Fields'])
+	NumFields = len(SystemParameters['2D_Diag_Fields'])
 	#SystemParameters['Nr'][0]=Nr
 	#SystemParameters['Nz'][0]=Nz
 	#составить формат файла
 	ftype="("+str(2)+")f4"
 
-	for f in range(0,6):
-		if(SystemParameters['2D_Diag_Fields'][f]=='1'):
-			ftype+=",("+size+")f4"
+	for f in range(0,NumFields):
+		#if(SystemParameters['2D_Diag_Fields'][f]=='1'):
+		ftype+=",("+size+")f4"
 	print(ftype)
 	RawData = np.fromfile(FieldsName, dtype=ftype)
 	FieldData=[]
-	for j in range(0, 6):
-		if(SystemParameters['2D_Diag_Fields'][j]=='1'):
-			data=RawData[0][j+1]
-			FieldData.append(data.reshape(( Nr, Nz)))
+	for j in range(0, NumFields):
+		#if(SystemParameters['2D_Diag_Fields'][j]=='1'):
+		data=RawData[0][j+1]
+		FieldData.append(data.reshape(( Nr, Nz)))
 #	print(FieldData[2][10][1000])
 	result=collections.OrderedDict()
-	for f in range(0,6):
+	for f in range(0,NumFields):
 		if(SystemParameters['2D_Diag_Fields'][f]=='1'):
 			result[FieldsTitles[f]]=FieldData[f]
 			result[FieldsTitles[f]]=np.swapaxes(result[FieldsTitles[f]],0,1)
@@ -107,30 +108,3 @@ def ReadPhaseFile(WorkDir,SystemParameters,PartSort,TimeStep):
 	Dens[PartSort]=np.swapaxes(Dens[PartSort],0,1)
 
 	return Dens
-
-def ReadPhaseFileOld(WorkDir,SystemParameters,PartSort,TimeStep):
-	#открыли файл
-	PhaseName=WorkDir+'Particles/'+PartSort+'/Diag2D/'+'Phase2D'+TimeStep
-	file = open(PhaseName, 'rb')
-	#прочли параметры файла
-	buf = file.read(2*4)
-	Prop=struct.unpack("ff", buf[:2*4])
-	#Npart=int(Prop[0])#общее число частиц, если вдруг вздумаем как-то нормировать
-	Npx=int(Prop[0])#число отрезков по скорости
-	Ncx=int(Prop[1])#число отрезков по координате (никак не связано с расчётной сеткой)
-	size=str(int(Npx)*int(Ncx))
-	ftypePhase="("+str(2)+")f4,("+size+")f4"
-	##("+size+")f4"
-
-	RawData = np.fromfile(PhaseName, dtype=ftypePhase)
-	data=RawData[0][1]
-	Phase_x=data.reshape(( Ncx, Npx))
-	#data=RawData[0][2]
-	#Phase_y=data.reshape(( Npx, Ncx))
-	#Phase_x=np.swapaxes(Phase_x,0,1)
-
-	Phase={}
-	Phase[PartSort]={}
-	Phase[PartSort]['vx']=Phase_x
-	#Phase[PartSort]['vy']=Phase_y
-	return Phase

@@ -258,7 +258,6 @@ double3 Mesh::get_fieldE_in_pos(const double2& r)  const{
 void Mesh::update(long timestep){
     
     fieldB -= fieldB0;
-
     laser_source(timestep);
     
     #if DAMP_FIELDS == DAMP

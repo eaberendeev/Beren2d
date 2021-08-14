@@ -55,6 +55,9 @@ struct Region {
         POS_glob.x() += origin;
         return POS_glob;    
     }
+    long get_index_loc(long indx) const{
+        return indx - round(origin / Dx);
+    }
     Region();
 };
 
@@ -116,33 +119,4 @@ struct World{
 
 };
 
-/*
-struct World{
-    World(const Region& splitRegion, const MPI_Topology& _MPIconf);
-    Region region;
-    MPI_Topology MPIconf;
-
-    Region regionGlob;
-    double dt;
-    long maxTime;
-    void set_fields();
-    void preparation(long timestep){
-            fieldJ.clear();
-            laser_source(timestep);
-    }
-    void laser_source(long timestep);
-
-    void set_uniform_fields();
-    double3 get_fieldE_in_pos(double2 r) const;
-    double fields_calc_energy(const Array2D<double3>& field);
-    void reduce_current();
-	void exchange_fieldsE(Array2D<double3>& fieldE);
-        void filter_fields(long timestep);
-    double3 get_fieldE_in_cell(long i, long j)  const;
-    double3 get_fieldB_in_cell(long i, long j)  const;
-    ~World(){
-    }
-
-};
-*/
 #endif 

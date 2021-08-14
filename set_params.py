@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0, "./Scripts")
 from setInitParams import *
 
-DirName = "Res_Beren2D_1.0"
+DirName = "Res_Beren2D_1.0_las2"
 
 
 DampType = enum("NONE","DAMP","PML")
@@ -43,14 +43,14 @@ NumProcs = 4 # number of processors
 NumAreas = 4 # Number of decomposition region
 
 
-Dx = 0.05 # step on X
-Dy = 0.05 # step on Y
+Dx = 0.1 # step on X
+Dy = 0.1 # step on Y
 
-PlasmaCellsX_glob = 600 # Number of cells for Plasma on Z
+PlasmaCellsX_glob = 2000 # Number of cells for Plasma on Z
 
-PlasmaCellsY_glob = 120 # Number of cells for Plasma on R 
+PlasmaCellsY_glob = 300 # Number of cells for Plasma on R 
 
-NumCellsY_glob = 360 # NumbeY of all cells in computation domain on R
+NumCellsY_glob = 560 # NumbeY of all cells in computation domain on R
 
 
 DampCellsX_glob = [70,70] # Number of Damping layer cells on Z
@@ -60,7 +60,7 @@ DampCellsY_glob = 70 # Number of Damping layer cells on Y
 NumCellsX_glob = PlasmaCellsX_glob + DampCellsX_glob[0]+DampCellsX_glob[1] # Number of all cells in computation domain on Z
 
 
-NumPartPerLine = 2 # Number of particles per line segment cell 
+NumPartPerLine = 4 # Number of particles per line segment cell 
 NumPartPerCell = NumPartPerLine * NumPartPerLine # Number of particles per cell
 
 MaxTime = 800 # in 1/w_p
@@ -71,17 +71,17 @@ DiagDelay2D = 4 # in 1 / w_p
 DiagDelay1D = 1 # in 1 / w_p
 DiagDelayEnergy1D = 1 
 
-BUniform = [0.6, 0.0, 0.0] # in w_c / w_p
+BUniform = [0., 0.0, 0.0] # in w_c / w_p
 
 ###### PHYSIC CONST
 PI = 3.141592653589793
 me = 9.10938356e-28 # electron mass
 ee = 4.80320427e-10 # electron charge
 n0 = 5.e15 # particles / cm^3
-#n0 = 2.5e18 # particles / cm^3
+n0 = 2.5e18 # particles / cm^3
 w_p = (4*PI*n0*ee*ee/me)**0.5
 cc = 2.99792458e10 # speed on light cm/sec 
-MC2 = 511.
+MC2 = 512.
 ########
 
 
@@ -272,7 +272,7 @@ Xfocus = 0.5 * Dx * PlasmaCellsX_glob
 
 PName="BeamLeft"
 
-Exist = True
+Exist = False
 PartDict = {}
 PartDict["Charge"] = -1.0
 PartDict["Density"] = 0.01
@@ -326,16 +326,17 @@ LasParams = {} #
 DelayLeft =0.
 DelayRight = 0.
 LasName="LaserLeft"
-Exist = False
+Exist = True
 LasDict = {} #
 LasDict["delay"] = 0#DelayLeft*Las_tau
 LasDict["tau"] = Las_tau
-LasDict["type"] = "Ez"
-LasDict["vg"] = Las_vg
-LasDict["a0"] = 0.67
-LasDict["sigma0"] = 1.86
+LasDict["type"] = "VirtualDouble"
+LasDict["vg"] = 1.#Las_vg
+LasDict["a0"] = 0.5
+LasDict["angle"] = 1./50.
+LasDict["sigma0"] = 10.
 LasDict["w0"] = Las_w0
-LasDict["focus_x"] =  0.5 * Dx * NumCellsX_glob
+LasDict["focus_x"] =  0.5 * Dx * PlasmaCellsX_glob
 LasDict["y0"] =  0.5 * Dy * NumCellsY_glob
 LasDict["start_x"] = Dx*DampCellsX_glob[0]
 
@@ -343,18 +344,20 @@ if Exist:
     setParams(LasParams, LasName, LasDict)
 
 LasName="LaserRight"
-Exist = False
+Exist = True
 LasDict = {} #
 LasDict["delay"] = 0#DelayRight*Las_tau
 LasDict["tau"] = Las_tau
-LasDict["vg"] = -Las_vg
-LasDict["a0"] = 0.8
-LasDict["sigma0"] =  5.28
-LasDict["type"] = "Ey"
+LasDict["vg"] = -1.#Las_vg
+LasDict["a0"] = 0.5
+LasDict["sigma0"] =  10.
+LasDict["angle"] = 1./50.
+
+LasDict["type"] = "VirtualDouble"
 LasDict["w0"] = Las_w0
-LasDict["y0"] =  0.5 * Dy * NumCellsY_glob
-LasDict["focus_x"] =  -0.5 * Dx * NumCellsX_glob
-LasDict["start_x"] = Dx*PlasmaCellsX_glob + Dx*DampCellsX_glob[0]-Dx
+LasDict["y0"] =  0.5 * Dy * NumCellsY_glob +1.5
+LasDict["focus_x"] =  0.5 * Dx * PlasmaCellsX_glob
+LasDict["start_x"] = Dx*PlasmaCellsX_glob + Dx*DampCellsX_glob[0]
 
 if Exist:
     setParams(LasParams, LasName, LasDict)

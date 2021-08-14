@@ -98,10 +98,8 @@ void current_in_cell(double2 r, double2 r1, long indx, long indy, double vz,doub
 }
 
 void push_pic(double2& POS, double3& PULS, long q, double mass, double mpw, const Array2D<double3>& fieldE, \
-		   const Array2D<double3>& fieldB, Array2D<double3>& fieldJ){
-  	constexpr auto SMAX = 2*SHAPE_SIZE;	
-	long xk, yk, indx, indy,indx1, indy1,indx_n, indy_n;
-	long n,m,k;
+		   const Array2D<double3>& fieldB, Array2D<double3>& fieldJ, double3 E = double3(0.,0.,0.) ){
+	long indx, indy,indx1, indy1,indx_n, indy_n;
 	double gama;
 	double3 US,U1,U2,T,C;
 	double xn, yn;
@@ -110,8 +108,8 @@ void push_pic(double2& POS, double3& PULS, long q, double mass, double mpw, cons
 	double a,b;
 	double sx0,sy0,sdx0,sdy0;
 	double sx1,sy1,sdx1,sdy1;
-	double xp,yp,zp,s;
-	alignas(64) double3 E;
+	double xp,yp,s;
+//	alignas(64) double3 E;
 	alignas(64) double3 B;
 
 	double2 POS1;
@@ -123,8 +121,8 @@ void push_pic(double2& POS, double3& PULS, long q, double mass, double mpw, cons
 	xx = POS.x() * rdx;
 	yy = POS.y() * rdy;
 
-	indx = long(xx)+1.;
-	indy = long(yy)+1.;
+	indx = long(xx+1.);
+	indy = long(yy+1.);
 
 	indx1 = long(xx+0.5);
 	indy1 = long(yy+0.5);
@@ -230,8 +228,9 @@ void push_pic(double2& POS, double3& PULS, long q, double mass, double mpw, cons
 			default: 
 				xp = -1;
 				yp = -1;
-				zp = -1;
-				std::cout << "Error in calculation cell intersection\n";
+				vs = -1;
+				vs1 = -1;
+				assert( false && "Error in calculation cell intersection\n");
 		}
 		current_in_cell(POS, double2(xp,yp), indx, indy,vs,koeff, fieldJ);
 		current_in_cell(double2(xp,yp), POS1, indx_n, indy_n, vs1,koeff, fieldJ);
@@ -242,7 +241,7 @@ void push_pic(double2& POS, double3& PULS, long q, double mass, double mpw, cons
 
 
 void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Array2D<double3>& fieldE, \
-		   const Array2D<double3>& fieldB, Array2D<double3>& fieldJ){
+		   const Array2D<double3>& fieldB, Array2D<double3>& fieldJ, double3 E = double3(0.,0.,0.) ){
   	constexpr auto SMAX = 2*SHAPE_SIZE;
 	long xk, yk, n, m, indx, indy;
 	double xx, yy, arg;
@@ -259,7 +258,7 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 	alignas(64) double jx[SMAX][SMAX];
 	alignas(64) double jy[SMAX][SMAX];
 	alignas(64) double jz[SMAX][SMAX];
-	alignas(64) double3 E;
+	//alignas(64) double3 E;
 	alignas(64) double3 B;
 
 	const double rdx = 1. / Dx;
@@ -354,7 +353,7 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 
 
 void ParticlesArray::move(Mesh& mesh,long timestep){
-	double2 r;
+	double2 r, r_glob;
 	double3 p;
 	Particle particle;
 	bool in_area;
@@ -372,13 +371,21 @@ void ParticlesArray::move(Mesh& mesh,long timestep){
 	while (k < kmax ) {
 		r = particlesData(k).coord;
 		p = particlesData(k).pulse;
-
-
+		double3 ELas;	
+		
+		for (const auto& las : mesh.lasers){
+			r_glob = _world.region.get_coord_glob(r);
+			ELas += las.force(r_glob,timestep);
+		//	std::cout<< las.force(double2(7.,28),20) << "\n";
+		//	std::cout<< las.force(double2(67,28),20) << "\n";
+		}
+		//exit(-1);
 		#if SHAPE == 1
-			push_pic(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);
+			push_pic(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ, ELas);
 		#else
-			push(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ);
+			push(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ, ELas);
 		#endif
+			
 		if( option.boundResumption == 1){
 
 		  layer = layer_resumption_left(_world.region);
@@ -413,7 +420,7 @@ void ParticlesArray::move(Mesh& mesh,long timestep){
 		 
 		lostXRight = (r.x() >= Dx*(_world.region.numCells_d1 - _world.region.dampCells_d1[1]));
 		
-		lostY = (r.y() <= 0. || r.y() >= Dy*_world.region.numCells_d2);
+		lostY = (r.y() <= 10.*Dy || r.y() >= Dy*_world.region.numCells_d2 - 10*Dy);
 		
 		in_area = ! (lostXLeft || lostXRight || lostY);
 		

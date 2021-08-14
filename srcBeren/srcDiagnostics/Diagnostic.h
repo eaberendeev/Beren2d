@@ -126,6 +126,7 @@ public:
     void diag_zond_lineX_bin(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB,long timestep);
     void diag_zond_lineY_bin(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, long timestep);
     void write_fields2D(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB,  const long& timestep);
+    void write_fields2D(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, const Array2D<double3>& fieldJ,  const long& timestep);
 
 };
 #endif 	

@@ -55,37 +55,106 @@ void Laser::set_params_from_string(const std::string& line){
     if(strvec[0]=="delay"){
         delay = stod(strvec[1]);
     }
-   
+    if(strvec[0]=="angle"){
+        angle = stod(strvec[1]);
+        cosa = cos(angle);
+        sina = sin(angle);
+    }
 }
 
-bool Laser::is_work(long timestep) const{
-  double cTime = timestep*Dt;
+bool Laser::is_work(double cTime, double t0, double z) const{
 
-  return  (cTime >= delay && cTime <= delay + 2 * tau);
+  return  (cTime - t0 - z >= delay  && cTime - t0 - z  <=  delay + 2 * tau);
 
 }
 
-double2 Laser::force(double2 x, long timestep) const{
-   double2 f;
-   double z = x(0);
-   double r = x(1);
-   double startLas;
-   double cTime = timestep*Dt;
+bool Laser::is_work(double cTime) const{
 
-    startLas = (z - start_d1) / vg + delay; 
+  return  (cTime >= delay  && cTime <=  delay + 2 * tau);
 
-    if( cTime  >= startLas && cTime  <= startLas + 2 * tau) {
-      const double RR = 0.5 * w0 * sigma0 * sigma0;
-      const double sigma = sigma0 * sqrt(1. + pow2( (z - focus_d1) / RR) );
-      const double w = 0.5*PI*(cTime - startLas) / tau;
-      const double Psin = sin(w);
-      const double Pcos = cos(w);
-      f(0) =  0.5 * PI * pow2(a0) / tau / vg * pow2(sigma0) / pow2(sigma) * pow3(Psin) * Pcos * exp(-2.*pow2(r / sigma));
-      f(1) = r * pow2(a0) * pow2(sigma0) / pow4(sigma) * pow4(Psin) * exp(-2. * pow2(r / sigma));
+}
+
+double Laser::get_envelop(double z, double x, double cTime) const{
+  double t0 = sina * (y0 - focus_d1 * sina / cosa);
+  double z0 = focus_d1 * cosa;
+
+  const double RR = 0.5 * w0 * sigma0 * sigma0;
+  const double sigma = sigma0 * sqrt(1. + pow2( (z - z0) / RR) );
+  const double w = 0.5*PI*(cTime - t0 - z) / tau;
+
+  return a0*sqrt(sigma / sigma0) * exp(-pow2(x/sigma) ) * pow2( sin(w) );
+
+}
+
+double3 Laser::force(double2 coord, long timestep) const{
+  if (type == "VirtualDouble"){
+    return force_double(coord, timestep);
   }
-   return f;
+
+  return double3(0.,0.,0.);
+}
+
+double damp_func(double x, double maxsize){
+    double koeff=0.1;
+    double a;
+   // double maxsize;
+
+    a = (1.0-koeff)/(maxsize*maxsize);
+    return a * x * x + koeff;
+} 
+
+double3 Laser::force_double(double2 coord, long timestep) const{
+   double dx = 0.0001;
+   double fx;
+   double fy;
+   double z = (coord(0) - start_d1)/vg;
+   double x = coord(1);
+   //double startLas;
+   double cTime = timestep*Dt;
+   double x1 = (x - y0 + focus_d1 * sina / cosa) * cosa - z * sina;
+   double z1 = (x - y0 + focus_d1 * sina / cosa) * sina + z * cosa;
+   double x2 = (x - y0 - focus_d1 * sina / cosa) * cosa + z * sina;
+   double z2 = -(x - y0 - focus_d1 * sina / cosa) * sina + z * cosa;
+   double t0 = sina * (y0 - focus_d1 * sina / cosa);
+   double a1_z,a1_x,a1_dz,a1_dx, a2_z,a2_x,a2_dz,a2_dx;
+   //std::cout<< t0 << " " << x1 << " " << z1 << " "<<x2 << " " <<z2 << "\n";
+  a1_z = a1_x = a1_dz = a1_dx = a2_z = a2_x = a2_dz = a2_dx = 0.;
+
+   if( is_work(cTime,t0,z1) ){
+      a1_z = get_envelop(z1-0.5*dx,x1,cTime);
+      a1_x = get_envelop(z1,x1-0.5*dx,cTime);
+      a1_dz = get_envelop(z1+0.5*dx,x1,cTime);
+      a1_dx = get_envelop(z1,x1+0.5*dx,cTime);
+
+   }
+    if (is_work(cTime,t0,z2) ){
+      a2_z = get_envelop(z2-0.5*dx,x2,cTime) ;
+      a2_x = get_envelop(z2,x2-0.5*dx,cTime) ;
+      a2_dz = get_envelop(z2+0.5*dx,x2,cTime) ;
+      a2_dx = get_envelop(z2,x2+0.5*dx,cTime) ;
+    }
+
+    fx = 0.25*pow2(a1_dz) - 0.25*pow2(a1_z)  +
+          0.25*pow2(a2_dz) - 0.25*pow2(a2_z) + 
+          0.5*a1_dz*a2_dz*cos(2*w0*sina*(x-y0)) - 0.5*a1_z*a2_z*cos(2*w0*sina*(x-y0))  ;
+    fy = 0.25*pow2(a1_dx) - 0.25*pow2(a1_x) +
+          0.25*pow2(a2_dx) - 0.25*pow2(a2_x) + 
+          0.5*a1_dx*a2_dx*cos(2*w0*(x+0.5*dx-y0)*sina)- 0.5*a1_x*a2_x*cos(2*w0*(x-0.5*dx-y0)*sina) ;
+
+   double damp = 1.;
+   double dampSize = 10;
+   if (coord(0) < DampCellsX_glob[0]*Dx + dampSize){
+   		double dampCoord = coord(0)-DampCellsX_glob[0]*Dx;
+   		damp = damp_func(dampCoord,dampSize);
+   }
+   if (coord(0) > (DampCellsX_glob[0]+PlasmaCellsX_glob)*Dx - dampSize){
+   		double dampCoord = (DampCellsX_glob[0]+PlasmaCellsX_glob)*Dx - coord(0);
+   		damp = damp_func(dampCoord,dampSize);
+   }
+   return damp*double3(-vg*fx/dx,-fy/dx,0.);
 
 }
+
 double3 Laser::get_field_coll(double2 x, long timestep) const{
   double f =0.;
   double z = x(0);

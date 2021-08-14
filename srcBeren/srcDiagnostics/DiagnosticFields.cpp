@@ -175,7 +175,7 @@ void Writer::diag_zond_lineX_bin(const Array2D<double3>& fieldE, const Array2D<d
   
 }
 
-void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB,  const long& timestep){
+void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, const long& timestep){
     if (!_world.MPIconf.is_master_depth()) return;
     
     MPI_File fField2D;
@@ -238,6 +238,76 @@ void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double
     MPI_File_close(&fField2D);
     
     for(auto i = 0; i<6; i++){
+        delete[] floatData[i];
+    }
+
+}
+void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, const Array2D<double3>& fieldJ,  const long& timestep){
+    if (!_world.MPIconf.is_master_depth()) return;
+    
+    MPI_File fField2D;
+    MPI_Status status;
+    
+    char filename[50];
+    float info;
+    long size_x = fieldE.size()(0) - ADD_NODES;
+    long size_y = fieldE.size()(1);
+    int sizeData = size_x *size_y;
+    long sizeWriteField;
+    float* floatData[9];
+
+    for(auto i = 0; i<9; i++){
+        floatData[i] = new float[size_x*size_y];
+    }
+
+    sprintf(filename, ".//Fields//Diag2D//Field2D%03ld",timestep / TimeStepDelayDiag2D);
+
+    MPI_File_open(_world.MPIconf.comm_line(), filename, MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &fField2D);
+
+    for( auto i = 0; i < size_x; i++ ){
+      for( auto j = 0; j < size_y; j++ ){
+          floatData[0][i*size_y + j] = float(fieldE(i,j).x() );
+          floatData[1][i*size_y + j] = float(fieldE(i,j).y() );
+          floatData[2][i*size_y + j] = float(fieldE(i,j).z() );
+          floatData[3][i*size_y + j] = float(fieldB(i,j).x() );
+          floatData[4][i*size_y + j] = float(fieldB(i,j).y() );
+          floatData[5][i*size_y + j] = float(fieldB(i,j).z() );
+          floatData[6][i*size_y + j] = float(fieldJ(i,j).x() );
+          floatData[7][i*size_y + j] = float(fieldJ(i,j).y() );
+          floatData[8][i*size_y + j] = float(fieldJ(i,j).z() );
+      }
+    }
+    
+    auto sumSize_x = _world.MPIconf.accum_sum_line(size_x);
+    
+    long startWrite = sumSize_x * size_y * sizeof(float) + 2 * sizeof(float);
+
+    if(_world.MPIconf.is_last_line()){
+        info = float(sumSize_x + size_x);
+        MPI_File_write_at(fField2D, 0, &info, 1, MPI_FLOAT, &status);
+        info = float(size_y);
+        MPI_File_write_at(fField2D, sizeof(float), &info, 1, MPI_FLOAT, &status);
+        sizeWriteField = (sumSize_x + size_x) * size_y * sizeof(float);
+    }
+    
+
+    MPI_Bcast(&sizeWriteField, 1, MPI_LONG, _world.MPIconf.last_line(), _world.MPIconf.comm_line() );
+
+    //int startWrite = _world.MPIconf.rank_line()*(PlasmaCellsX_glob/_world.MPIconf.size_line())*size_y*sizeof(float) + 2*sizeof(float);
+    
+    //if(!_world.MPIconf.is_first_line() ){ 
+    //  startWrite += DampCellsX_glob[0] * size_y * sizeof(float);
+    //}
+//    int sizeWrite = (PlasmaCellsX_glob + DampCellsX_glob[0] + DampCellsX_glob[1])*size_y*sizeof(float);
+    //int sizeWrite = (PlasmaCellsX_glob + DampCellsX_glob[0] + DampCellsX_glob[1])*size_y*sizeof(float);
+    
+    for(auto i = 0; i<9; ++i){
+        MPI_File_write_at(fField2D, startWrite + sizeWriteField*i,floatData[i], sizeData, MPI_FLOAT, &status);
+    }
+    
+    MPI_File_close(&fField2D);
+    
+    for(auto i = 0; i<9; i++){
         delete[] floatData[i];
     }
 

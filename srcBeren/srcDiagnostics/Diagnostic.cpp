@@ -8,7 +8,7 @@ void Writer::output(long timestep){
 
     if (timestep % TimeStepDelayDiag2D == 0){
         write_particles2D(timestep);
-        write_fields2D(_mesh.fieldE, _mesh.fieldB,timestep);
+        write_fields2D(_mesh.fieldE, _mesh.fieldB, _mesh.fieldJ,timestep);
     }
 
     if (timestep % 2 == 0){
@@ -21,6 +21,7 @@ void Writer::output(long timestep){
     if (timestep % TimeStepDelayDiag1D == 0){
         write_radiation_line(timestep);
         write_radiation_avg_line(timestep);
+        std::cout<<_mesh.fieldE(120,280) << "\n";
 
         diagData.calc_energy(_mesh,_species);
         write_energies(timestep);
