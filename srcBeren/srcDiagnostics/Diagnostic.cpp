@@ -6,6 +6,9 @@ void Writer::output(long timestep){
     diagData.calc_fields_avg_line(_mesh,_world,timestep);
     diagData.calc_radiation_Pointing_avg(_mesh,_world.region,timestep);
 
+    diagData.calc_radiation_Pointing_half(_mesh,_world.region);
+    diagData.calc_radiation_Pointing_avg_half(_mesh,_world.region,timestep);
+
     if (timestep % TimeStepDelayDiag2D == 0){
         write_particles2D(timestep);
         write_fields2D(_mesh.fieldE, _mesh.fieldB, _mesh.fieldJ,timestep);
@@ -21,10 +24,12 @@ void Writer::output(long timestep){
     if (timestep % TimeStepDelayDiag1D == 0){
         write_radiation_line(timestep);
         write_radiation_avg_line(timestep);
-        std::cout<<_mesh.fieldE(120,280) << "\n";
+       // std::cout<<_mesh.fieldE(120,280) << "\n";
 
         diagData.calc_energy(_mesh,_species);
+        diagData.calc_energy_half(_mesh,_species);
         write_energies(timestep);
+        write_energies_half(timestep);
         diagData.clear();                      
     }
 
@@ -62,6 +67,7 @@ Writer::Writer(const World &world, const Mesh &mesh,std::vector<ParticlesArray> 
   }
 
   fDiagEnergies = fopen("Energies.dat", "w");
+  fDiagEnergiesHalf = fopen("EnergiesHalf.dat", "w");
   
 }
 

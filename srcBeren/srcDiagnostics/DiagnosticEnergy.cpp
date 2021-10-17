@@ -11,7 +11,20 @@ void DiagData::calc_energy(const Mesh &mesh, const std::vector<ParticlesArray> &
   energyFieldE = mesh.get_fieldE_energy();
   energyFieldB = mesh.get_fieldB_energy()- mesh.get_fieldB0_energy();
 
+
 }
+
+void DiagData::calc_energy_half(const Mesh &mesh, const std::vector<ParticlesArray> &species){
+  
+  for ( auto &sp : species){
+    energyParticlesKineticHalf[sp.name] = sp.get_kinetic_energy_half();
+  }
+
+  energyFieldEHalf = mesh.get_fieldE_energy_half();
+  energyFieldBHalf = mesh.get_fieldB_energy_half()- mesh.get_fieldB0_energy_half();
+
+}
+
 
 void Writer::write_energies(long timestep){
   std::stringstream ss;
@@ -66,6 +79,52 @@ void Writer::write_energies(long timestep){
 
 }
 
+
+void Writer::write_energies_half(long timestep){
+  std::stringstream ss;
+
+  const MPI_Topology &MPIconf = _world.MPIconf;
+
+  if(timestep == 0){
+    ss << "Time ";
+    for (auto it = diagData.energyParticlesKinetic.begin(); it != diagData.energyParticlesKinetic.end(); ++it){
+      ss << "Area_" << it->first << " ";
+    }
+
+    ss << "Area_E^2 " << "Area_B^2 " << "powerRadYmin " << "powerRadYmax " 
+                      << "powerRadAvgYmin "<< "powerRadAvgYmax\n";
+  }
+  
+  ss << timestep*Dt << " ";
+    
+  for (auto it = diagData.energyParticlesKineticHalf.begin(); it != diagData.energyParticlesKineticHalf.end(); ++it){
+    double energyParticles = it->second;
+    MPI_Allreduce ( MPI_IN_PLACE, &energyParticles, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD );
+    ss << energyParticles << " ";
+  }
+  
+  std::vector<double> vecEnergy = { diagData.energyFieldEHalf, diagData.energyFieldBHalf,
+              diagData.powerRadHalf.y_min, diagData.powerRadHalf.y_max,
+              diagData.powerRadAvgHalf.y_min, diagData.powerRadAvgHalf.y_max };
+  
+  MPI_Allreduce ( MPI_IN_PLACE, &vecEnergy[0], vecEnergy.size(), MPI_DOUBLE, MPI_SUM, MPIconf.comm_line() );
+
+  for(uint i = 0; i< vecEnergy.size(); ++i){
+  ss << vecEnergy[i] << " "; 
+  }
+  ss <<"\n";
+  if( MPIconf.is_master() ){
+      fprintf(fDiagEnergiesHalf, "%s",  ( ss.str() ).c_str() ); 
+      std::cout << ss.str();
+  }
+    if( MPIconf.is_master() && timestep % TimeStepDelayDiag1D == 0){
+      fflush(fDiagEnergiesHalf);
+    }
+
+
+}
+
+
 void DiagData::calc_radiation_Pointing(const Mesh &mesh,const Region &region){
   long i,j;
   double3 fieldEAvg;
@@ -105,6 +164,22 @@ void DiagData::calc_radiation_Pointing(const Mesh &mesh,const Region &region){
         fieldBAvg = mesh.get_fieldB_in_cell(i,j);
         powerRadLine.y_max(i) += Dt*Dx * fabs(fieldEAvg.x()*fieldBAvg.z()-fieldEAvg.z()*fieldBAvg.x());
         powerRad.y_max += powerRadLine.y_max(i);
+    }    
+}
+
+void DiagData::calc_radiation_Pointing_half(const Mesh &mesh,const Region &region){
+  long i,j;
+  double3 fieldEAvg;
+  double3 fieldBAvg;
+  
+  powerRadHalf.clear();
+  
+    for (i = 0; i < region.numCells_d1 ; i++){
+      double coordX = region.get_coord_from_index(i);
+      double2 coordGlob =  region.get_coord_glob(double2(coordX,0.));
+      if( coordGlob.x() > HalfPointCoordX ) continue;
+        powerRadHalf.y_min += powerRadLine.y_min(i);
+        powerRadHalf.y_max += powerRadLine.y_max(i);
     }    
 }
 
@@ -190,6 +265,27 @@ void DiagData::calc_radiation_Pointing_avg(const Mesh &mesh,const Region &region
       powerRadAvg.x_max += pRad;     
     }
 }
+
+void DiagData::calc_radiation_Pointing_avg_half(const Mesh &mesh,const Region &region,long timestep){
+  long i,j,t;
+  long sizeT = long(2 * PI / Dt);
+  long t1 = timestep % sizeT;
+  double3 fieldE, fieldB;
+  double pRad;
+  powerRadAvgHalf.clear();
+
+    for( i = region.dampCells_d1[0]; i < region.numCells_d1 - region.dampCells_d1[1];i++){
+      double coordX = region.get_coord_from_index(i);
+      double2 coordGlob =  region.get_coord_glob(double2(coordX,0.));
+      if( coordGlob.x() > HalfPointCoordX ) continue;
+      
+      pRad = powerRadAvgLine.y_min.sum_d2(i)/(2*PI);
+      powerRadAvgHalf.y_min += pRad;
+      pRad = powerRadAvgLine.y_max.sum_d2(i)/(2*PI);
+      powerRadAvgHalf.y_max += pRad;
+    }
+}
+
 
 void Writer::write_radiation_line(long timestep){
     const Region &region = _world.region;

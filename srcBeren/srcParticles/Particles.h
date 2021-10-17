@@ -126,6 +126,7 @@ public:
         return particlesData.size();
     }
     double get_kinetic_energy() const;
+    double get_kinetic_energy_half() const;
     double get_inject_energy() const{
         return injectionEnergy;
     }

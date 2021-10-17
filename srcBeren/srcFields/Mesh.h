@@ -17,7 +17,6 @@
 #include <sys/stat.h>
 #include <assert.h>
 
-double calc_energy_field(const Array2D<double3>& field);
 void exchange_fieldsE(Array2D<double3>& field,const MPI_Topology &MPIconf);
 
 struct Mesh{
@@ -40,6 +39,9 @@ struct Mesh{
     double3 get_fieldE_in_pos(const double2& r) const;
     double3 get_fieldE_in_cell(long i, long j)  const;
     double3 get_fieldB_in_cell(long i, long j)  const;
+    double calc_energy_field(const Array2D<double3>& field) const;
+    double calc_energy_field_half(const Array2D<double3>& field) const;
+
     double get_fieldE_energy() const{
         return calc_energy_field(fieldE);
     };
@@ -50,6 +52,16 @@ struct Mesh{
     double get_fieldB0_energy() const{
         return calc_energy_field(fieldB0);
     };    
+    double get_fieldE_energy_half() const{
+        return calc_energy_field_half(fieldE);
+    };
+    double get_fieldB_energy_half() const{
+        return calc_energy_field_half(fieldB);
+    };
+    double get_fieldB0_energy_half() const{
+        return calc_energy_field_half(fieldB0);
+    };    
+
     void reduce_current(const MPI_Topology &MPIconf);
     ~Mesh(){
     }

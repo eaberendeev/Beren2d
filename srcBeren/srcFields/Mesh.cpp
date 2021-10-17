@@ -41,7 +41,7 @@ void Mesh::set_uniform_fields(){
   }
 }
 
-double calc_energy_field(const Array2D<double3>& field){
+double Mesh::calc_energy_field(const Array2D<double3>& field) const{
   double potE = 0;
   const long2 size = field.size();
 
@@ -53,6 +53,23 @@ double calc_energy_field(const Array2D<double3>& field){
   potE *= (0.5 * Dx * Dy );
   return potE;
 }
+double Mesh::calc_energy_field_half(const Array2D<double3>& field) const{
+  double potE = 0;
+  const long2 size = field.size();
+
+  for(auto i = 0; i < size.x(); ++i){
+    double coordX = _world.region.get_coord_from_index(i);
+    double2 coordGlob =  _world.region.get_coord_glob(double2(coordX,0.));
+    if( coordGlob.x() > HalfPointCoordX ) continue;
+
+    for(auto j = 0; j < size.y(); ++j){
+      potE += dot(field(i,j),field(i,j) );      
+    }
+  }
+  potE *= (0.5 * Dx * Dy );
+  return potE;
+}
+
 
 
 void Mesh::reduce_current(const MPI_Topology &MPIconf){

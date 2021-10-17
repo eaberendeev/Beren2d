@@ -35,6 +35,7 @@ struct Region {
     long nd1;
     long nd2;
     long2 nn;
+    long ghost_cells; //how many ghost cells in each direction    
     long dampCells_d1[2];
     long dampCellsForce_d1[2];
     long dampCells_d2;
@@ -57,6 +58,9 @@ struct Region {
     }
     long get_index_loc(long indx) const{
         return indx - round(origin / Dx);
+    }
+    long get_coord_from_index(long indx) const{
+        return Dx*(indx+ghost_cells);
     }
     Region();
 };

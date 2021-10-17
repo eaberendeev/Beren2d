@@ -64,7 +64,8 @@ Region::Region(){
     numCells_d1 = NumCellsX_glob;
     numCells_d2 = NumCellsY_glob;    
     nd1 = numCells_d1 + ADD_NODES;
-    nd2 = numCells_d2 + ADD_NODES;    
+    nd2 = numCells_d2 + ADD_NODES;   
+    ghost_cells = CELLS_SHIFT; 
     nn(0) = nd1;
     nn(1) = nd2;
     dampCells_d1[0] = DampCellsX_glob[0];

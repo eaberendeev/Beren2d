@@ -326,3 +326,21 @@ double ParticlesArray::get_kinetic_energy() const{
 
     return energy;
 }
+double ParticlesArray::get_kinetic_energy_half() const{
+    double energy = 0;
+    double3 pulse;
+    double2 coord;
+    double gama;
+
+    for(auto k = 0; k < particlesData.size(); ++k){
+        pulse = particlesData(k).pulse;
+        coord = particlesData(k).coord;
+        double2 coordGlob =  _world.region.get_coord_glob(coord);
+        if( coordGlob.x() > HalfPointCoordX ) continue;
+        
+        gama = sqrt(mass(k)*mass(k) + dot(pulse,pulse) );
+        energy += mpw(k) * (gama - mass(k));
+    }   
+
+    return energy;
+}

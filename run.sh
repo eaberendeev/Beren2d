@@ -1,7 +1,7 @@
 #!/bin/bash
 rm *.tmp
 rm *.cfg
-python set_params.py
+python3 set_params.py
 
 echo "......Reading of auxilary variables......"
 name=Beren2D

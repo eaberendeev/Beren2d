@@ -82,7 +82,7 @@ double Laser::get_envelop(double z, double x, double cTime) const{
   const double sigma = sigma0 * sqrt(1. + pow2( (z - z0) / RR) );
   const double w = 0.5*PI*(cTime - t0 - z) / tau;
 
-  return a0*sqrt(sigma / sigma0) * exp(-pow2(x/sigma) ) * pow2( sin(w) );
+  return a0*sqrt(sigma0 / sigma) * exp(-pow2(x/sigma) ) * pow2( sin(w) );
 
 }
 

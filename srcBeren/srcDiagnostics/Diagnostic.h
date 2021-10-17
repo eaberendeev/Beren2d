@@ -69,6 +69,7 @@ struct DiagData{
                             powerRadAvgLine(region,long(2*PI/Dt)),
                             fieldEAvgLine(region,long(2*PI/Dt)),
                             fieldBAvgLine(region,long(2*PI/Dt)){
+                            //energyELine(region.nd1),energyBLine(region.nd1){
        clear() ;
     };
 
@@ -76,24 +77,35 @@ struct DiagData{
     void calc_radiation_Pointing(const Mesh &mesh, const Region &region);
     void calc_fields_avg_line(const Mesh& mesh,const World& world,long timestep);
     void calc_radiation_Pointing_avg(const Mesh &mesh,const Region &region,long timestep);
+
+    void calc_energy_half(const Mesh &mesh,const std::vector<ParticlesArray> &species);
+    void calc_radiation_Pointing_half(const Mesh &mesh, const Region &region);
+    void calc_radiation_Pointing_avg_half(const Mesh &mesh,const Region &region,long timestep);
+
     
     void clear(){
         powerRad.clear();
         powerRadAvg.clear();
+        powerRadHalf.clear();
+        powerRadAvgHalf.clear();
         powerRadLine.clear();
     };
 
     BoundData<double> powerRad;
     BoundData<double> powerRadAvg;
+
+    BoundData<double> powerRadHalf;
+    BoundData<double> powerRadAvgHalf;
     BoundData< Array1D<double> > powerRadLine;
     BoundData< Array2D<double> > powerRadAvgLine;
     BoundData< Array2D<double3> > fieldEAvgLine;
     BoundData< Array2D<double3> > fieldBAvgLine;
-
-    std::map<std::string,double> energyParticlesKinetic;
+    //Array1D<double> energyELine,energyBLine;
+    std::map<std::string,double> energyParticlesKinetic, energyParticlesKineticHalf;
     std::map<std::string,double> energyParticlesInject;
     std::map<std::string,double> energyParticlesInjectPrev;
     double energyFieldE, energyFieldB;
+    double energyFieldEHalf, energyFieldBHalf;
 
 };
 
@@ -106,7 +118,7 @@ protected:
     const Mesh &_mesh;
     const std::vector<ParticlesArray> &_species;
 public:
-    FILE *fDiagEnergies;
+    FILE *fDiagEnergies, *fDiagEnergiesHalf;
     DiagData diagData;
 
     Writer(const World &world, const Mesh &mesh,std::vector<ParticlesArray> &species);
@@ -115,10 +127,12 @@ public:
     ~Writer(){
         if( !_world.MPIconf.is_master() ) return;
             fclose(fDiagEnergies);  
+            fclose(fDiagEnergiesHalf);  
     } 
 
     void write_particles2D(long timestep);
     void write_energies(long timestep);
+    void write_energies_half(long timestep);
     void write_radiation_line(long timestep);
     void write_radiation_avg_line(long timestep);
 

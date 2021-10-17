@@ -3,8 +3,9 @@ import pprint
 import sys
 sys.path.insert(0, "./Scripts")
 from setInitParams import *
+from math import asin, sqrt,sin
 
-DirName = "Res_Beren2D_1.0_las2"
+DirName = "Res_Beren2D_1.1_las"
 
 
 DampType = enum("NONE","DAMP","PML")
@@ -18,7 +19,7 @@ BoundTypeY_glob = BoundType.OPEN
 
 
 Queue = "home" # type of queue
-Cluster = "nsu" # cluster name (spb, nsu, sscc)
+Cluster = "nks1p" # cluster name (spb, nsu, sscc)
 
 ####
 RECOVERY = 0
@@ -46,11 +47,13 @@ NumAreas = 4 # Number of decomposition region
 Dx = 0.1 # step on X
 Dy = 0.1 # step on Y
 
-PlasmaCellsX_glob = 2000 # Number of cells for Plasma on Z
+laserRightPathCells = 200
 
-PlasmaCellsY_glob = 300 # Number of cells for Plasma on R 
+PlasmaCellsX_glob = 400 + laserRightPathCells # Number of cells for Plasma on Z
 
-NumCellsY_glob = 560 # NumbeY of all cells in computation domain on R
+PlasmaCellsY_glob = 1000 # Number of cells for Plasma on R 
+
+NumCellsY_glob = 1600 # NumbeY of all cells in computation domain on R
 
 
 DampCellsX_glob = [70,70] # Number of Damping layer cells on Z
@@ -60,7 +63,9 @@ DampCellsY_glob = 70 # Number of Damping layer cells on Y
 NumCellsX_glob = PlasmaCellsX_glob + DampCellsX_glob[0]+DampCellsX_glob[1] # Number of all cells in computation domain on Z
 
 
-NumPartPerLine = 4 # Number of particles per line segment cell 
+sigma0 = 10.
+
+NumPartPerLine = 1 # Number of particles per line segment cell 
 NumPartPerCell = NumPartPerLine * NumPartPerLine # Number of particles per cell
 
 MaxTime = 800 # in 1/w_p
@@ -110,7 +115,7 @@ if len(zondX) != len(zondY):
 
 ### First number - number of zonds
 centerY = 0.5*Dy*NumCellsY_glob
-zondLineY = [0,centerY, centerY+20*Dy, Dy * (NumCellsY_glob - DampCellsY_glob - 30)]
+zondLineY = [3,centerY, Dy * (DampCellsY_glob + 30), Dy * (NumCellsY_glob - DampCellsY_glob - 30)]
 zondLineX = [0.,Dx * (DampCellsX_glob[0] + 10)]
 
 ########################################
@@ -323,6 +328,12 @@ Las_vg = (1. - 1. / (Las_w0**2) )**0.5
 
 LasParams = {} # 
 
+angle = asin(0.5*sqrt(3.)/Las_w0)
+
+a0 = 0.3
+
+y_shift = PI/sqrt(3.) # (4.*Las_w0*sin(angle))  #0.5*PI/sqrt(3.)
+
 DelayLeft =0.
 DelayRight = 0.
 LasName="LaserLeft"
@@ -332,13 +343,13 @@ LasDict["delay"] = 0#DelayLeft*Las_tau
 LasDict["tau"] = Las_tau
 LasDict["type"] = "VirtualDouble"
 LasDict["vg"] = 1.#Las_vg
-LasDict["a0"] = 0.5
-LasDict["angle"] = 1./50.
-LasDict["sigma0"] = 10.
+LasDict["a0"] = a0
+LasDict["angle"] = angle #1./50.
+LasDict["sigma0"] = sigma0
 LasDict["w0"] = Las_w0
-LasDict["focus_x"] =  0.5 * Dx * PlasmaCellsX_glob
+LasDict["focus_x"] =  Dx * PlasmaCellsX_glob - Dx*laserRightPathCells
 LasDict["y0"] =  0.5 * Dy * NumCellsY_glob
-LasDict["start_x"] = Dx*DampCellsX_glob[0]
+LasDict["start_x"] = Dx*DampCellsX_glob[0] 
 
 if Exist:
     setParams(LasParams, LasName, LasDict)
@@ -349,24 +360,24 @@ LasDict = {} #
 LasDict["delay"] = 0#DelayRight*Las_tau
 LasDict["tau"] = Las_tau
 LasDict["vg"] = -1.#Las_vg
-LasDict["a0"] = 0.5
-LasDict["sigma0"] =  10.
-LasDict["angle"] = 1./50.
+LasDict["a0"] = a0
+LasDict["sigma0"] =  sigma0
+LasDict["angle"] = angle #1./50.
 
 LasDict["type"] = "VirtualDouble"
 LasDict["w0"] = Las_w0
-LasDict["y0"] =  0.5 * Dy * NumCellsY_glob +1.5
-LasDict["focus_x"] =  0.5 * Dx * PlasmaCellsX_glob
-LasDict["start_x"] = Dx*PlasmaCellsX_glob + Dx*DampCellsX_glob[0]
+LasDict["y0"] =  0.5 * Dy * NumCellsY_glob + y_shift
+LasDict["focus_x"] =  Dx*PlasmaCellsX_glob - Dx*laserRightPathCells #0.5 * Dx * PlasmaCellsX_glob
+LasDict["start_x"] = 2*Dx*PlasmaCellsX_glob + Dx*DampCellsX_glob[0] - 2*Dx*laserRightPathCells 
 
 if Exist:
     setParams(LasParams, LasName, LasDict)
 
-
+HalfPointCoordX = Dx*PlasmaCellsX_glob + Dx*DampCellsX_glob[0] - Dx*laserRightPathCells 
 
 #####//////////////////////////////
 
-WorkDir = DirName+"_nx_"+str(PlasmaCellsX_glob)+"_np_"+str(NumPartPerCell )+"_Dx_"+str(Dx)+"_DelayLeft_"+str(DelayLeft)+"_DelayRight_"+str(DelayRight)
+WorkDir = DirName+"_addRightCells_"+str(laserRightPathCells)+"_a0_"+str(a0)+"_ny_"+str(PlasmaCellsY_glob)+"_np_"+str(NumPartPerCell )+"_Dx_"+str(Dx)+"_angle_"+str(angle)+"_shift_"+str(y_shift)+"_sigma0_"+str(sigma0)
 
 
 
@@ -445,6 +456,7 @@ setConst(SysParams,'const long','MaxSizeOfParts',[MaxSizeOfParts],None)
 
 setConst(SysParams,'const double','PI',[PI],None)
 
+setConst(SysParams,'const double','HalfPointCoordX',[HalfPointCoordX],None)
 setConst(SysParams,'const double','Rmax',[Rmax],None)
 setConst(SysParams,'const double','Rfocus',[Rfocus],None)
 setConst(SysParams,'const double','Lmax',[Lmax],None)
