@@ -16,6 +16,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <assert.h>
+#include "SolverPoisson.h"
 
 void exchange_fieldsE(Array2D<double3>& field,const MPI_Topology &MPIconf);
 
@@ -28,9 +29,14 @@ struct Mesh{
     Array2D<double3> fieldBp;
     Array2D<double3> fieldJ;
     Array2D<double3> fieldB0;
+    Array2D<double> phi;
+    Array2D<double> rho;
     std::vector<Laser> lasers;
     
     void set_fields();
+    void get_rho(const Array2D<double>& source);
+    void get_phi();
+    void test_poisson();
 
     void set_uniform_fields();
     void read_from_recovery(const MPI_Topology &MPIconf);

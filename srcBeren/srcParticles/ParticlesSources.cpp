@@ -1,5 +1,5 @@
 #include "Particles.h"
-
+/*
 void ParticlesArray::source_uniform_from_bound(long timestep){
     double energyInj = 0;
 	Particle particle;
@@ -144,7 +144,7 @@ void ParticlesArray::source_focused_gauss(long timestep){
 	injectionEnergy += energyInj;
 	//std::cout << "inject "<< injectionEnergy << "\n";
 
-}
+}*/
 /*
 void injectionFocused(ParticlesArray& particles ,  const World& world,\
             long timestep){

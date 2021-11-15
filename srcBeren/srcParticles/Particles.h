@@ -58,7 +58,22 @@ struct ParticlesOption{
 };
 
 
-class ParticlesArray{
+struct Interp{
+    alignas(64) double Ex[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double Ey[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double Ez[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double Bx[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double By[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double Bz[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double Jx[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double Jy[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double Jz[2*SHAPE_SIZE][2*SHAPE_SIZE];
+    alignas(64) double3 J[2*SHAPE_SIZE][2*SHAPE_SIZE];
+
+
+};
+
+class ParticlesArray2{
 
 public:
     Array<Particle> particlesData;
@@ -90,7 +105,7 @@ public:
 
     void set_distribution_density(std::function<double(double2 )> set_density);
     void set_smooth_mass();
-    ParticlesArray(const std::vector<std::string>& vecStringParams, World& world);
+    ParticlesArray2(const std::vector<std::string>& vecStringParams, World& world);
     void set_params_from_string(const std::string& line);
     void density_on_grid_update();
     void phase_on_grid_update();
@@ -142,6 +157,129 @@ public:
 
     void read_from_recovery(const MPI_Topology &MPIconf);
     void write_recovery(const MPI_Topology &MPIconf) const;
+protected:
+    World &_world;
+    double _mass;
+    double _mpw; /*macroparticle weight*/
+};
+
+
+class ParticlesArray{
+
+public:
+    Array2D<Array<Particle> > particlesData;
+
+    Array2D<double> densityOnGrid;
+    Array2D<double> phaseOnGrid;
+    Array2D<long> countInCell;
+    
+    long charge;
+    double density;
+    double phasePXmin, phasePXmax;
+    double pot_I;
+    double pot_k;
+    double kineticEnergy;
+    double injectionEnergy;
+    std::string name;
+    double temperature;
+    double velocity;
+    double width;
+    double focus;
+    static long counter;
+    ParticlesOption option;
+    std::string initDist;
+    std::vector<double> distParams;
+    void add_particle_scatter(const Particle& particle){
+        auto i = long(particle.coord.x() / Dx);
+        auto j = long(particle.coord.y() / Dy);
+        if(counter % _world.MPIconf.size_depth() == _world.MPIconf.rank_depth() ){
+            particlesData(i,j).push_back(particle);
+        
+        }
+        ++counter;
+    }
+    void delete_particle_runtime(long i, long j, long k){
+        countInCell(i,j)--;
+        long old_count = countInCell(i,j);
+        particlesData(i,j)(k) = particlesData(i,j)(old_count);
+        if(old_count == particlesData(i,j).size()-1 ){
+             particlesData(i,j).pop_back();
+        }
+        else{
+            particlesData(i,j).del(old_count);
+        }
+    }
+    void update_count_in_cell(){
+        for (auto i = 0;i< countInCell.size().x();i++){
+        for (auto j = 0; j< countInCell.size().y();j++){
+            countInCell(i,j) = particlesData(i,j).size();
+        }
+        }
+    }
+    long size(){
+        long s = 0;
+        for (auto i = 0;i< countInCell.size().x();i++){
+        for (auto j = 0; j< countInCell.size().y();j++){
+            s+= particlesData(i,j).size();
+        }
+        }
+        return s;
+    }
+    //void set_distribution_density(std::function<double(double2 )> set_density);
+    //void set_smooth_mass();
+    ParticlesArray(const std::vector<std::string>& vecStringParams, World& world);
+    void set_params_from_string(const std::string& line);
+    void density_on_grid_update();
+    void phase_on_grid_update();
+    void set_distribution();
+    void inject(long timestep);
+    void update(Mesh& mesh,long timestep);
+    double mass() const{
+          return _mass;
+    }
+    double mass(long i, long j,long k) const{
+        #ifdef PARTICLE_MASS
+          return particlesData(i,j)(k).mass;
+        #else
+          return _mass;
+        #endif
+    }
+    double mpw(long i, long j,long k) const{
+        #ifdef PARTICLE_MPW
+          return particlesData(i,j)(k).mpw;
+        #else
+          return _mpw;
+        #endif
+    }    
+    //void read_recovery_particles(const MPI_Topology& MPIconf);
+   // Particle& operator() (long i) {
+   //     return particlesData(i);
+    //}
+
+   // const Particle& operator() (long i) const{
+    //    return particlesData(i);
+   // }
+    //long size() const{
+    //    return particlesData.size();
+    //}
+    double get_kinetic_energy() const;
+    double get_kinetic_energy_half() const;
+    double get_inject_energy() const{
+        return injectionEnergy;
+    }
+    void move(Mesh& mesh,long timestep);
+    void move_virt(Mesh& mesh,long timestep);
+    void bound_resumption(Particle& particle, double2& r, double3& p);
+
+    void set_space_distribution();
+    void set_pulse_distribution();
+    void set_strict_uniform(long startX, long endX, long startY, long endY);
+  //  void set_strict_cosX(long startX, long endX, long startY, long endY, double delta_n0, double k0);
+    //void source_uniform_from_bound(long timestep);
+    //void source_focused_gauss(long timestep);
+
+    //void read_from_recovery(const MPI_Topology &MPIconf);
+    //void write_recovery(const MPI_Topology &MPIconf) const;
 protected:
     World &_world;
     double _mass;

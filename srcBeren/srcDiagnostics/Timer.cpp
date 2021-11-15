@@ -23,7 +23,8 @@ void Timer::write(long timestep, const MPI_Topology& MPIconf){
     
     reset();
 
-  if( MPIconf.is_master()  && timestep % TimeStepDelayDiag1D == 0 )
+  if( MPIconf.is_master()  && timestep % TimeStepDelayDiag1D == 0 ){
     fflush(fTimes);
+  }
   
 }

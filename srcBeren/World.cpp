@@ -60,7 +60,7 @@ Region::Region(){
     dx = Dx;
     dy = Dy;
     origin = 0.0;
-   
+    originCell = 0;
     numCells_d1 = NumCellsX_glob;
     numCells_d2 = NumCellsY_glob;    
     nd1 = numCells_d1 + ADD_NODES;
@@ -79,18 +79,33 @@ Region::Region(){
 
 }
 
+Region split_region(const Region& regionGlob, const MPI_Topology& MPIconf){
 
-Region split_region(const Region& regionGlob, int rank, int splitSize){
+//Region split_region(const Region& regionGlob, int rank, int splitSize){
     Region region = regionGlob;
+        long splitSize = MPIconf.size_line();
+    long rank = MPIconf.rank_line();
+    long numCells;
+    numCells = PlasmaCellsX_glob / splitSize;
+    long ost = PlasmaCellsX_glob -numCells * splitSize ;
+    region.numCells_d1 = numCells;
+    if (0 < rank && rank <= ost){
+        region.numCells_d1 +=1;
+        //std::cout << "eee\n";
+    }
+   // region.numCells_d1 = PlasmaCellsX_glob / splitSize;
+    //region.origin = Dx * rank * region.numCells_d1;
     
-    region.numCells_d1 = PlasmaCellsX_glob / splitSize;
-    region.origin = Dx * rank * region.numCells_d1;
+    region.originCell = MPIconf.accum_sum_line(region.numCells_d1) + region.ghost_cells;
+
+    region.origin = (region.originCell - region.ghost_cells)*Dx; //Dx * rank * region.numCells_d1;
     
     if (rank != 0) {
         region.boundType_d1[0] = NEIGHBOUR;
         region.dampCells_d1[0] = 0;
         region.dampCellsForce_d1[0] = 0;
         region.origin += Dx*DampCellsX_glob[0];
+        region.originCell += DampCellsX_glob[0];
     } else{
         region.numCells_d1 += DampCellsX_glob[0];
     }

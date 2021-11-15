@@ -507,10 +507,10 @@ struct Array : std::vector<T> {
     using std::vector<T>::size;
     using std::vector<T>::pop_back;
     using std::vector<T>::erase;
-    Array(long maxSize){
-        reserve(maxSize);
+    //Array(long maxSize){
+       // reserve(maxSize);
         //_size = 0;
-    }    
+    //}    
     T& operator() (long i) {
         return (*this)[i];
     }

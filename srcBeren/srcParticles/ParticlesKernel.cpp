@@ -18,23 +18,29 @@ void CopyToBuf(const Particle& particleSource, Array<Particle>& ParticlesBuf, co
   Particle particle = particleSource;
   particle.set_global(domain);
   ParticlesBuf.push_back(particle);
+//  if(particle.pulse.x()>0)
+//  std::cout<<particle<<"\n";
 }
 
-void addFromBuf(Array<Particle>& particlesData,Array<Particle>& ParticlesBuf, const Region& domain){
+void addFromBuf(Array2D< Array<Particle> >& particlesData,Array<Particle>& ParticlesBuf, const Region& domain){
   	Particle particle;
  	while( ParticlesBuf.size() > 0){
   	   	particle = ParticlesBuf.back();
   	   	ParticlesBuf.pop_back();
 		particle.set_local(domain);
-		particlesData.push_back(particle);
+		auto i = long(particle.coord.x() / Dx);
+    auto j = long(particle.coord.y() / Dy);
+		particlesData(i,j).push_back(particle);
+	//	  if(particle.pulse.x()>0)
+	//	std::cout<<particle<<"\n";
   }
 }
 
 
 void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& ParticlesBufRight, const MPI_Topology& MPIconf){
   const long maxSize = ParticlesBufLeft.capacity();
-  static Array<Particle> RecvBufLeft(maxSize);
-  static Array<Particle> RecvBufRight(maxSize);
+  static Array<Particle> RecvBufLeft;
+  static Array<Particle> RecvBufRight;
   long guestLeft, guestRight, sizeLeft,sizeRight;
   int tag = 2;
   long k;
@@ -44,8 +50,12 @@ void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& Pa
 	auto right = MPIconf.next_line();
   
   	auto left = MPIconf.prev_line();
-
-
+	static int ttim =0;
+	if (ttim==0) {
+	RecvBufLeft.reserve(maxSize);
+	RecvBufRight.reserve(maxSize);
+	ttim =1;
+	}
 	sizeLeft = ParticlesBufLeft.size();
 	sizeRight = ParticlesBufRight.size();
 
@@ -78,7 +88,7 @@ void MPIExchangeParticles(Array<Particle>& ParticlesBufLeft, Array<Particle>& Pa
 
 }
 
-
+/*
 void current_in_cell(double2 r, double2 r1, long indx, long indy, double vz,double koeff, Array2D<double3>& fieldJ){
 	double dx = r1.x() - r.x();
 	double dy = r1.y() - r.y();
@@ -239,11 +249,14 @@ void push_pic(double2& POS, double3& PULS, long q, double mass, double mpw, cons
 	POS = POS1;
 }
 
+*/  	
 
-void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Array2D<double3>& fieldE, \
-		   const Array2D<double3>& fieldB, Array2D<double3>& fieldJ, double3 E = double3(0.,0.,0.) ){
+void push(double2& POS, double3& PULS, long q, double mass,double mpw,long& xk,long& yk,\
+			 //const double3(&fieldE)[2*SHAPE_SIZE][2*SHAPE_SIZE],\
+		   const double3(&fieldB)[2*SHAPE_SIZE][2*SHAPE_SIZE], double3 (&fieldJ)[2*SHAPE_SIZE][2*SHAPE_SIZE], 
+		   Interp& interp, double3 E = double3(0.,0.,0.) ){
   	constexpr auto SMAX = 2*SHAPE_SIZE;
-	long xk, yk, n, m, indx, indy;
+	long n, m, indx, indy;
 	double xx, yy, arg;
 	double snm1,snm2,snm3,snm4,gama;
 	double3 US,U1,U2,T,C;
@@ -270,8 +283,8 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 	xx = POS.x() * rdx;
 	yy = POS.y() * rdy;
 
-	xk = long(xx);
-	yk = long(yy);
+	//xk = long(xx);
+	//yk = long(yy);
 	
 	for(n = 0; n < SMAX; ++n){
 		arg = -xx + double(xk - CELLS_SHIFT + n);
@@ -283,7 +296,7 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 	}
 		
 	for(n = 0; n < SMAX; ++n){
-			indx = xk + n;
+			//indx = xk + n;
 
 		for(m = 0; m < SMAX; ++m){
 			jx[n][m] = 0.;
@@ -294,12 +307,13 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 			snm4 = sx[n] * sy[m];
 			snm2 = sx[n] * sdy[m];
 			snm3 = sdx[n] * sdy[m];
-			
-			indy = yk - CELLS_SHIFT + m;
-	
-			E += Dx * Dy * (double3(snm1,snm2,snm4) * fieldE(indx,indy) );
-			B += Dx * Dy * (double3(snm2,snm1,snm3) * fieldB(indx,indy) );
 
+			E.x() += Dx * Dy * snm1 * interp.Ex[n][m];
+			E.y() += Dx * Dy * snm2 * interp.Ey[n][m];
+			E.z() += Dx * Dy * snm4 * interp.Ez[n][m];
+			B.x() += Dx * Dy * snm2 * interp.Bx[n][m];
+			B.y() += Dx * Dy * snm1 * interp.By[n][m];
+			B.z() += Dx * Dy * snm3 * interp.Bz[n][m];
 		}
 	}
 
@@ -332,7 +346,6 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 	tokz = PULS.z() * gama / 6. * mpw;
 
 	for(n = 0; n < SMAX; ++n){
-		indx = xk  + n;
 		for(m = 0; m < SMAX; ++m){
 		  
 			if(n == 0) jx[n][m] = -q * conx * (sx_n[n] - sx[n]) * (sy_n[m] + sy[m]);
@@ -340,53 +353,128 @@ void push(double2& POS, double3& PULS, long q, double mass, double mpw, const Ar
 			if(m == 0) jy[n][m] = -q * cony * (sx_n[n] + sx[n]) * (sy_n[m] - sy[m]);
 			if(m > 0 && m < SMAX-1) jy[n][m] = jy[n][m-1] - q * cony * (sx_n[n] + sx[n]) * (sy_n[m] - sy[m]);
 			if(n < SMAX-1 && m < SMAX-1) jz[n][m] = q * tokz * (sy_n[m] * (2*sx_n[n] + sx[n]) + sy[m] * (2 * sx[n] + sx_n[n]));
-			
-			indy = yk - CELLS_SHIFT + m;
-			
-			fieldJ(indx,indy) += double3(jx[n][m],jy[n][m],jz[n][m]);
+
+			interp.Jx[n][m] += jx[n][m];
+			interp.Jy[n][m] += jy[n][m];
+			interp.Jz[n][m] += jz[n][m];
 
 		}
 	}
+	xk = long((POS.x()+Dx) * rdx) -1 ;
+	yk = long((POS.y()+Dy) * rdy) -1;
 		
 }
 
+void ParticlesArray::bound_resumption(Particle& particle, double2& r, double3& p){
 
+	if( option.boundResumption ==0 ) return;
+			
+			long i,j;
+			double layer;
+		  layer = layer_resumption_left(_world.region);
+		  bool addFromLeft = _world.region.boundType_d1[0] == OPEN 
+		  				&& particle.coord.x() <= layer && r.x() > layer;
+		  layer = layer_resumption_right(_world.region);
+		  bool addFromRight = _world.region.boundType_d1[1] == OPEN 
+		  				&& particle.coord.x() >= layer && r.x() < layer;
+		  
+		  if (addFromLeft || addFromRight){
+		    
+			particle.coord.x() = (addFromLeft ? r.x()-Dx : r.x()+Dx);
+			particle.pulse = double3(p.x(),Gauss(temperature), Gauss(temperature) );
+			i = long(particle.coord.x() /Dx);
+			j = long(particle.coord.y()/Dy );
+			particlesData(i,j).push_back(particle);		
+			//std::cout<< i << " " << j << " "<< particle << "\n";
+    
+			}
+	
+}
 
 void ParticlesArray::move(Mesh& mesh,long timestep){
-	double2 r, r_glob;
+	  	constexpr auto SMAX = 2*SHAPE_SIZE;
+
+	double2 r, r_glob, r_old;
 	double3 p;
 	Particle particle;
 	bool in_area;
 	bool lostXLeft, lostXRight, lostY;
 	double layer;
 	const long ParticlesBufSize = 2*MaxSizeOfParts / (_world.region.numCells_d1);
-	static Array<Particle> ParticlesBufLeft(ParticlesBufSize);
-	static Array<Particle> ParticlesBufRight(ParticlesBufSize);
-	
+	static Array<Particle> ParticlesBufLeft;
+	static Array<Particle> ParticlesBufRight;
+	static int ttim =0;
+	if (ttim==0) {
+	ParticlesBufLeft.reserve(10000);
+	ParticlesBufRight.reserve(1000);
+	ttim =1;
+	}
+	//Array2D<double3> E(SMAX,SMAX);
+	//Array2D<double3> B(SMAX,SMAX);
+	//Array2D<double3> J(SMAX,SMAX);
+//	alignas(64) double3 E[SMAX][SMAX];
+//	alignas(64) double3 B[SMAX][SMAX];
+//	alignas(64) double3 J[SMAX][SMAX];
+	Interp interp;
+	long n,m,indx,indy;
 	if (charge == 0) return;
 
-	long k = 0;
-	long kmax = size();
+	//long kmax = size();
 
-	while (k < kmax ) {
-		r = particlesData(k).coord;
-		p = particlesData(k).pulse;
-		double3 ELas;	
+  for ( long i = 0; i < particlesData.size().x()-SMAX+1; ++i){
+		for ( long j = CELLS_SHIFT; j < particlesData.size().y()-SMAX+1+ CELLS_SHIFT; ++j){
 		
-		for (const auto& las : mesh.lasers){
-			r_glob = _world.region.get_coord_glob(r);
-			ELas += las.force(r_glob,timestep);
+		for(n = 0; n < SMAX; ++n){
+			//indx = i + n;
+
+		for(m = 0; m < SMAX; ++m){
+			
+		//	indy = j - CELLS_SHIFT + m;
+	
+			interp.Ex[n][m] = mesh.fieldE(i + n,j - CELLS_SHIFT + m).x() ;
+			interp.Ey[n][m] = mesh.fieldE(i + n,j - CELLS_SHIFT + m).y() ;
+			interp.Ez[n][m] = mesh.fieldE(i + n,j - CELLS_SHIFT + m).z() ;
+			interp.Bx[n][m] =  mesh.fieldB(i + n,j - CELLS_SHIFT + m).x() ;
+			interp.By[n][m] =  mesh.fieldB(i + n,j - CELLS_SHIFT + m).y() ;
+			interp.Bz[n][m] =  mesh.fieldB(i + n,j - CELLS_SHIFT + m).z() ;
+			interp.Jx[n][m] = 0. ;
+			interp.Jy[n][m] = 0. ;
+			interp.Jz[n][m] = 0. ;
+
+		}
+	}
+
+
+			long k = 0;
+
+    	while( k < countInCell(i,j) ){  
+    		//	if (k==0.) std::cout<< i << " " << j << " " << countInCell(i,j)  << "\n";	
+
+    		particle = particlesData(i,j)(k);  		
+    	//	std::cout<< i << " " << j << " " << particle<<"\n";
+
+    		r = particle.coord;
+				p = particle.pulse;
+				double3 ELas;	
+		
+				for (const auto& las : mesh.lasers){
+					r_glob = _world.region.get_coord_glob(r);
+					ELas += las.force(r_glob,timestep);
 		//	std::cout<< las.force(double2(7.,28),20) << "\n";
 		//	std::cout<< las.force(double2(67,28),20) << "\n";
-		}
+				}
+				//if (ELas.x()!=0.) std::cout<< ELas << "\n";	
 		//exit(-1);
-		#if SHAPE == 1
-			push_pic(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ, ELas);
-		#else
-			push(r,p, charge, mass(k), mpw(k), mesh.fieldE, mesh.fieldB, mesh.fieldJ, ELas);
-		#endif
-			
-		if( option.boundResumption == 1){
+				#if SHAPE == 1
+	//		push_pic(r,p, charge, mass(i,j,k), mpw(i,j,k), mesh.fieldE, mesh.fieldB, mesh.fieldJ, ELas);
+				#else
+				
+					long i1 = i;
+					long j1 = j;
+					push(r,p, charge, mass(i,j,k), mpw(i,j,k), i1,j1,interp, ELas);
+				#endif
+
+		/*if( option.boundResumption == 1){
 
 		  layer = layer_resumption_left(_world.region);
 		  bool addFromLeft = _world.region.boundType_d1[0] == OPEN 
@@ -403,40 +491,57 @@ void ParticlesArray::move(Mesh& mesh,long timestep){
 			particle.pulse = double3(p.x(),Gauss(temperature), Gauss(temperature) );
 			particlesData.push_back(particle);		    
 			}
-		}		
-		
-		particlesData(k).coord = r;
-		particlesData(k).pulse = p;
-		k++;
-	}
-	
-	k = 0;
-	while (k < size()) {
+		}	*/	
+				if(i == i1 && j == j1){
+					particlesData(i,j)(k).coord = r;
+					particlesData(i,j)(k).pulse = p;
+					k++;
+				}
+				else {
 
-		p = particlesData(k).pulse;
-		r = particlesData(k).coord;
-		
-		lostXLeft = (r.x() < Dx * _world.region.dampCells_d1[0]);
-		 
-		lostXRight = (r.x() >= Dx*(_world.region.numCells_d1 - _world.region.dampCells_d1[1]));
-		
-		lostY = (r.y() <= 10.*Dy || r.y() >= Dy*_world.region.numCells_d2 - 10*Dy);
-		
-		in_area = ! (lostXLeft || lostXRight || lostY);
-		
-		if( in_area )  
-		  ++k;
-		else{
-		  
-		  
-		  if(lostXLeft && _world.region.boundType_d1[0] == NEIGHBOUR){
-		    CopyToBuf(particlesData(k),ParticlesBufLeft, _world.region);
-		  }
-		  if(lostXRight && _world.region.boundType_d1[1] == NEIGHBOUR){
-		    CopyToBuf(particlesData(k),ParticlesBufRight, _world.region);
-		  }
-		  
-		  particlesData.del(k);
+					delete_particle_runtime(i,j,k);
+					bound_resumption(particle,r,p);
+					
+					particle.coord = r ;
+					particle.pulse = p;
+
+					lostXLeft = (r.x() < Dx * _world.region.dampCells_d1[0]);
+			 
+					lostXRight = (r.x() >= Dx*(_world.region.numCells_d1 - _world.region.dampCells_d1[1]));
+			
+					lostY = (r.y() <= 10.*Dy || r.y() >= Dy*_world.region.numCells_d2 - 10*Dy);
+			
+					in_area = ! (lostXLeft || lostXRight || lostY);
+			
+					if( in_area ) 
+						particlesData(i1,j1).push_back(particle);
+					else{
+			  
+				  	if(lostXLeft && _world.region.boundType_d1[0] == NEIGHBOUR){
+				    	CopyToBuf(particle,ParticlesBufLeft, _world.region);
+				  	}
+				  	if(lostXRight && _world.region.boundType_d1[1] == NEIGHBOUR){
+				    	CopyToBuf(particle,ParticlesBufRight, _world.region);
+				  	}
+			  
+					}
+	
+				}
+		//k++;
+			}
+				for(n = 0; n < SMAX; ++n){
+						//indx = i + n;
+
+					for(m = 0; m < SMAX; ++m){
+			
+						//indy = j - CELLS_SHIFT + m;
+	
+						 mesh.fieldJ(i + n,j - CELLS_SHIFT + m).x() += interp.Jx[n][m];
+						 mesh.fieldJ(i + n,j - CELLS_SHIFT + m).y() += interp.Jy[n][m];
+						 mesh.fieldJ(i + n,j - CELLS_SHIFT + m).z() += interp.Jz[n][m];
+
+					}
+				}
 		}
 	}
 
@@ -444,10 +549,95 @@ void ParticlesArray::move(Mesh& mesh,long timestep){
 
 	addFromBuf(particlesData, ParticlesBufLeft, _world.region);
 	addFromBuf(particlesData, ParticlesBufRight, _world.region);
+	update_count_in_cell();
+
+
+}
+
+void ParticlesArray::move_virt(Mesh& mesh,long timestep){
+	  	constexpr auto SMAX = 2*SHAPE_SIZE;
+
+	double2 r, r_glob;
+	double3 p;
+	Particle particle;
+	long xL, xR;
+	double rx;
+	long virt;
+	Interp interp;
+	long n,m,indx,indy;
+	long i2;
+	if (charge == 0) return;
+
+  for ( long i = 0; i < particlesData.size().x()-SMAX+1; ++i){
+		xL = _world.region.dampCells_d1[0] ;
+		xR = _world.region.numCells_d1 - _world.region.dampCells_d1[1]-1;
+		virt = 0;
+		if( i>= xL && i  < xL + 2 &&  _world.region.boundType_d1[0] == OPEN){
+			virt = 1;
+			i2 = -2;
+			rx = -2*Dx;
+		}
+		if(i <= xR && i > xR - 2  &&  _world.region.boundType_d1[1] == OPEN){
+			rx = 2*Dx;
+			i2 = 2;
+			virt = 1;
+		}
+		
+		if(virt == 0) continue;
+		for ( long j = CELLS_SHIFT; j < particlesData.size().y()-SMAX+1+ CELLS_SHIFT; ++j){
+		
+		for(n = 0; n < SMAX; ++n){
+		for(m = 0; m < SMAX; ++m){	
+			interp.Ex[n][m] = mesh.fieldE(i + i2+ n,j - CELLS_SHIFT + m).x() ;
+			interp.Ey[n][m] = mesh.fieldE(i + i2+n,j - CELLS_SHIFT + m).y() ;
+			interp.Ez[n][m] = mesh.fieldE(i + i2+n,j - CELLS_SHIFT + m).z() ;
+			interp.Bx[n][m] =  mesh.fieldB(i + i2+n,j - CELLS_SHIFT + m).x() ;
+			interp.By[n][m] =  mesh.fieldB(i + i2+n,j - CELLS_SHIFT + m).y() ;
+			interp.Bz[n][m] =  mesh.fieldB(i +i2+ n,j - CELLS_SHIFT + m).z() ;
+			interp.Jx[n][m] = 0. ;
+			interp.Jy[n][m] = 0. ;
+			interp.Jz[n][m] = 0. ;
+		}
+	}
+			long k = 0;
+
+    	while( k < countInCell(i,j) ){  
+    		particle = particlesData(i,j)(k); 
+    		//if(j == particlesData.size().y()/2 && k ==0) 		
+				//std::cout<< i << " " << j << " "<< particle << "\n";
+
+    		r = particle.coord +double2(rx,0.0);
+				p = particle.pulse;
+				double3 ELas;	
+		
+				for (const auto& las : mesh.lasers){
+					r_glob = _world.region.get_coord_glob(r);
+				//	ELas += las.force(r_glob,timestep);
+				}
+
+				#if SHAPE == 1
+	//		push_pic(r,p, charge, mass(i,j,k), mpw(i,j,k), mesh.fieldE, mesh.fieldB, mesh.fieldJ, ELas);
+				#else
+				
+					long i1 = i+ i2;
+					long j1 = j;
+					push(r,p, charge, mass(i,j,k), mpw(i,j,k), i1,j1,interp, ELas);
+				#endif
+			k++;
+			}
+				for(n = 0; n < SMAX; ++n){
+					for(m = 0; m < SMAX; ++m){	
+						 mesh.fieldJ(i + i2+n,j - CELLS_SHIFT + m).x() += interp.Jx[n][m];
+						 mesh.fieldJ(i + i2+n,j - CELLS_SHIFT + m).y() += interp.Jy[n][m];
+						 mesh.fieldJ(i + i2+n,j - CELLS_SHIFT + m).z() += interp.Jz[n][m];
+					}
+				}
+		}
+	}
 	
 }
 
-
+/*
 void ParticlesArray::move_virt(Mesh& mesh,long timestep){
 	long virt;
 	double x, y, xL,xR;
@@ -492,3 +682,4 @@ void ParticlesArray::move_virt(Mesh& mesh,long timestep){
 		k++;
 	}
 }
+*/

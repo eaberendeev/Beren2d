@@ -16,13 +16,14 @@ void collision(const Mesh &mesh, const World& world ,std::vector<ParticlesArray>
   auto num_e = get_num_of_type_particles(Particles, "Electrons");
   auto num_i = get_num_of_type_particles(Particles, "Ions");
   auto num_i2 = get_num_of_type_particles(Particles, "Ions2");
-  if (num_e >= 0 && num_i >= 0 && num_i2 >= 0)
-  	collision_fields( Particles[num_i], Particles[num_e], Particles[num_i2],mesh, world, timestep);      
-  if (num_e >= 0 && num_i >= 0 && num_neutrals >= 0)
-  	collision_fields( Particles[num_neutrals], Particles[num_e], Particles[num_i],mesh,  world, timestep);
+//  if (num_e >= 0 && num_i >= 0 && num_i2 >= 0)
+  //	collision_fields( Particles[num_i], Particles[num_e], Particles[num_i2],mesh, world, timestep);      
+  //if (num_e >= 0 && num_i >= 0 && num_neutrals >= 0)
+  //	collision_fields( Particles[num_neutrals], Particles[num_e], Particles[num_i],mesh,  world, timestep);
 
 }
 
+/*
 /// Ionization particles = electron(particles_e) +  ion (particles_i) 
 void collision_fields( ParticlesArray& particlesBasic, ParticlesArray& particlesE, ParticlesArray& particlesI,
 	                   const Mesh &mesh, const World &world, \
@@ -89,7 +90,7 @@ void collision_fields( ParticlesArray& particlesBasic, ParticlesArray& particles
 }
 
 
-
+*/
 
 double getW_TI(double pot_I, double pot_k,double Eabs){
     if (Eabs == 0.0) return 0;

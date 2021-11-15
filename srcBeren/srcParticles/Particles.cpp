@@ -19,23 +19,23 @@ std::ostream& operator<<(std::ostream& out,const double3& val){
 
 long ParticlesArray::counter;
 ParticlesArray::ParticlesArray(const std::vector<std::string>& vecStringParams, World& world):
-    particlesData(MaxSizeOfParts),
-    densityOnGrid(world.region.nn),phaseOnGrid(PxMax,PpMax),
-    _world(world) 
-    {
+    particlesData(world.region.nn),
+    densityOnGrid(world.region.nn), phaseOnGrid(PxMax,PpMax), countInCell(world.region.nn),
+    _world(world) {
     for (const auto& line: vecStringParams){
         set_params_from_string(line);
     }
     injectionEnergy = 0.;
 
     if (RECOVERY){ 
-        read_from_recovery(world.MPIconf);
+       // read_from_recovery(world.MPIconf);
     }else{
         set_distribution();
     }
-
+    update_count_in_cell();
     density_on_grid_update();
     phase_on_grid_update(); 
+
 }
 
 double PulseFromKev(double kev, double mass){
@@ -120,7 +120,7 @@ void join_density_comm_line(Array2D<double>& dens, const MPI_Topology& MPIconf){
 
 void ParticlesArray::density_on_grid_update(){ 
     constexpr auto SMAX = 2*SHAPE_SIZE;
-    long yk, xk, k, n,m;
+    long yk, xk, n,m;
     double sx[SMAX];
     double sy[SMAX];
     double arg;
@@ -130,9 +130,12 @@ void ParticlesArray::density_on_grid_update(){
     //long capacity = densityOnGrid.capacity();
     
     densityOnGrid.clear();
+    for ( long i = 0; i < particlesData.size().x()-SMAX+1; ++i){
+    for ( long j = CELLS_SHIFT; j < particlesData.size().y()-SMAX+1+ CELLS_SHIFT; ++j){
 
-    for ( k = 0; k < particlesData.size(); ++k){
-        particle = particlesData(k);
+    for ( ulong k = 0; k < particlesData(i,j).size(); ++k){
+
+        particle = particlesData(i,j)(k);
         xk = long(particle.coord.x() / Dx);
         yk = long(particle.coord.y() / Dy);
 
@@ -147,9 +150,11 @@ void ParticlesArray::density_on_grid_update(){
             indx = xk + n;
             for(m = 0; m < SMAX; ++m){
                 indy = yk - CELLS_SHIFT + m; 
-                densityOnGrid(indx,indy) += mpw(k) * sx[n] * sy[m] / (Dx*Dy);
+                densityOnGrid(indx,indy) += mpw(i,j,k) * sx[n] * sy[m] / (Dx*Dy);
             }
         }
+    }
+    }
     }
 
     MPI_Allreduce ( MPI_IN_PLACE, &densityOnGrid.data(0), size.x()*size.y(), MPI_DOUBLE, MPI_SUM, _world.MPIconf.comm_depth());
@@ -160,8 +165,9 @@ void ParticlesArray::density_on_grid_update(){
 }
 
 void ParticlesArray::phase_on_grid_update(){ 
+            constexpr auto SMAX = 2*SHAPE_SIZE;
     long2 size = phaseOnGrid.size();
-    long i, j, pk, xk, k;
+    long i, j, pk, xk;
     double x, px;
     bool blounder;
     Particle particle;
@@ -175,8 +181,11 @@ void ParticlesArray::phase_on_grid_update(){
             phaseOnGrid(i,j) = 0;
         }
     }
-    for (k = 0; k < particlesData.size(); ++k){
-        particle = particlesData(k);   
+    for ( long i = 0; i < particlesData.size().x()-SMAX+1; ++i){
+    for ( long j = CELLS_SHIFT; j < particlesData.size().y()-SMAX+1+ CELLS_SHIFT; ++j){
+
+    for ( ulong k = 0; k < particlesData(i,j).size(); ++k){        
+        particle = particlesData(i,j)(k);   
         x = particle.coord.x();
         px = particle.pulse.x();
 
@@ -185,11 +194,12 @@ void ParticlesArray::phase_on_grid_update(){
 
         blounder = (xk<0) || (xk>=PxMax) || (pk<0) || (pk>=PpMax);
         if(!blounder){
-            phaseOnGrid(xk,pk) += (mpw(k) / (Dx*Dy*pdx*pdp) );
+            phaseOnGrid(xk,pk) += (mpw(i,j,k) / (Dx*Dy*pdx*pdp) );
         }
 
     }
-
+    }
+    }
 
     MPI_Allreduce ( MPI_IN_PLACE, &phaseOnGrid.data(0), size.x()*size.y(), MPI_DOUBLE, MPI_SUM, _world.MPIconf.comm_depth());
     MPI_Barrier(MPI_COMM_WORLD);
@@ -287,7 +297,7 @@ void ParticlesArray::set_params_from_string(const std::string& line){
 
 void ParticlesArray::update(Mesh& mesh,long timestep){
     
-    inject(timestep);
+    //inject(timestep);
     move(mesh,timestep);
     move_virt(mesh,timestep);
 
@@ -300,10 +310,10 @@ void ParticlesArray::update(Mesh& mesh,long timestep){
 void ParticlesArray::inject(long timestep){
     switch(option.sourceType){
        case SOURCE_UNIFORM:
-            source_uniform_from_bound(timestep);
+            //source_uniform_from_bound(timestep);
             break;
         case SOURCE_FOCUSED_GAUSS:
-            source_focused_gauss(timestep);
+            //source_focused_gauss(timestep);
             break;
         case SOURCE_NONE:
             break;
@@ -317,13 +327,16 @@ double ParticlesArray::get_kinetic_energy() const{
     double energy = 0;
     double3 pulse;
     double gama;
+    for ( long i = 0; i < particlesData.size().x(); ++i){
+    for ( long j = 0; j < particlesData.size().y(); ++j){
 
-    for(auto k = 0; k < particlesData.size(); ++k){
-        pulse = particlesData(k).pulse;
-        gama = sqrt(mass(k)*mass(k) + dot(pulse,pulse) );
-        energy += mpw(k) * (gama - mass(k));
+    for ( ulong k = 0; k < particlesData(i,j).size(); ++k){    
+        pulse = particlesData(i,j)(k).pulse;
+        gama = sqrt(mass(i,j,k)*mass(i,j,k) + dot(pulse,pulse) );
+        energy += mpw(i,j,k) * (gama - mass(i,j,k));
     }   
-
+}
+}
     return energy;
 }
 double ParticlesArray::get_kinetic_energy_half() const{
@@ -332,15 +345,20 @@ double ParticlesArray::get_kinetic_energy_half() const{
     double2 coord;
     double gama;
 
-    for(auto k = 0; k < particlesData.size(); ++k){
-        pulse = particlesData(k).pulse;
-        coord = particlesData(k).coord;
+    for ( long i = 0; i < particlesData.size().x(); ++i){
+    for ( long j = 0; j < particlesData.size().y(); ++j){
+
+    for ( ulong k = 0; k < particlesData(i,j).size(); ++k){    
+            pulse = particlesData(i,j)(k).pulse;
+        coord = particlesData(i,j)(k).coord;
         double2 coordGlob =  _world.region.get_coord_glob(coord);
         if( coordGlob.x() > HalfPointCoordX ) continue;
         
-        gama = sqrt(mass(k)*mass(k) + dot(pulse,pulse) );
-        energy += mpw(k) * (gama - mass(k));
+        gama = sqrt(mass(i,j,k)*mass(i,j,k) + dot(pulse,pulse) );
+        energy += mpw(i,j,k) * (gama - mass(i,j,k));
     }   
+    }
+    }
 
     return energy;
 }

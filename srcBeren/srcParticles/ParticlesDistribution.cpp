@@ -33,12 +33,21 @@ void ParticlesArray::set_space_distribution(){
 
 	if( initDist == "StrictUniform"){
 		set_strict_uniform(startX, endX, startY,endY);
+		Particle particle;
+		double x = 27.5;
 
+		particle.coord.x() = x - _world.region.origin;
+		particle.coord.y() = 25.;
+		particle.pulse.x() = -2;
+		particle.pulse.y() = 0;
+		particle.pulse.z() = 0;
 
+		//if(_world.region.in_region(x) ) 
+		//		add_particle_scatter(particle);
 	}
 	
 	if( initDist == "UniformCosX_dn_k"){
-		set_strict_cosX(startX, endX, startY,endY, distParams[0], distParams[1]);
+//		set_strict_cosX(startX, endX, startY,endY, distParams[0], distParams[1]);
 	}
 		#ifdef PARTICLE_MASS
 			if (option.smoothMass == 1){
@@ -46,7 +55,7 @@ void ParticlesArray::set_space_distribution(){
 			}
 			else{
 					for (auto k = 0; k < size(); ++k){
-						particlesData(k).mass = _mass;
+				//		particlesData(k).mass = _mass;
 					}
 			}
 		#endif
@@ -55,14 +64,18 @@ void ParticlesArray::set_space_distribution(){
 	//		set_distribution_density(world.region,set_density_neutron);
 }
 void  ParticlesArray::set_pulse_distribution(){
-
 		auto sigma = temperature;
-		for( auto k = 0; k < size(); ++k){
-			particlesData(k).pulse.x() = Gauss(sigma);
-			particlesData(k).pulse.y() = Gauss(sigma);
-			particlesData(k).pulse.z() = Gauss(sigma);
+    for ( long i = 0; i < particlesData.size().x(); ++i){
+    for ( long j = 0; j < particlesData.size().y(); ++j){
+
+    for ( ulong k = 0; k < particlesData(i,j).size(); ++k){     
+    	particlesData(i,j)(k).pulse.x() = Gauss(sigma);
+			particlesData(i,j)(k).pulse.y() = Gauss(sigma);
+			particlesData(i,j)(k).pulse.z() = Gauss(sigma);
 		} 
-	
+	}
+}
+
 }
 
 
@@ -97,7 +110,7 @@ void ParticlesArray::set_strict_uniform(long startX, long endX, long startY, lon
     }
 }
 
-
+/*
 void ParticlesArray::set_strict_cosX(long startX, long endX, long startY, long endY, double delta_n0, double k0){
     const long Nd = 10000000;
     const double hd = Dx * (endX - startX) / Nd;
@@ -170,4 +183,4 @@ void ParticlesArray::set_distribution_density(std::function<double(double2 )> se
 	}
 	#endif
 		
-}
+}*/

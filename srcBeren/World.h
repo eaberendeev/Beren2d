@@ -35,6 +35,7 @@ struct Region {
     long nd1;
     long nd2;
     long2 nn;
+    long originCell;
     long ghost_cells; //how many ghost cells in each direction    
     long dampCells_d1[2];
     long dampCellsForce_d1[2];
@@ -65,7 +66,7 @@ struct Region {
     Region();
 };
 
-Region split_region(const Region& regionGlob, int rank, int splitSize);
+//Region split_region(const Region& regionGlob, int rank, int splitSize);
 
 class MPI_Topology{
 public:
@@ -122,5 +123,6 @@ struct World{
     }
 
 };
+Region split_region(const Region& regionGlob,  const MPI_Topology& MPIconf);
 
 #endif 

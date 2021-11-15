@@ -4,10 +4,45 @@
 #include "SolverFDTD.h"
 #include "SolverFDTD_PML.h"
 #include "Damping.h"
+#include <cmath>
+
+double u_exact ( double x, double y )
+
+{
+  double pi = 3.141592653589793;
+  double value;
+
+  value = sin ( pi * x * y );
+
+  return value;
+}
+//****************************************************************************80
+
+double uxxyy_exact ( double x, double y )
+
+{
+  double pi = 3.141592653589793;
+  double value;
+
+  value = - pi * pi * ( x * x + y * y ) * sin ( pi * x * y );
+
+  return value;
+}
+
+void Mesh::get_rho(const Array2D<double>& source){
+  const long2 size = rho.size();
+    for( auto i = 0; i < size.x(); ++i){
+      for( auto j = 0; j < size.y(); ++j){
+        rho(i,j)+= source(i,j);
+    }
+  }
+}
 
 Mesh::Mesh(const World& world) : 
           fieldE(world.region.nn),fieldB(world.region.nn),
-          fieldEp(world.region.nn),fieldBp(world.region.nn),fieldJ(world.region.nn),fieldB0(world.region.nn), _world(world){
+          fieldEp(world.region.nn),fieldBp(world.region.nn),
+          fieldJ(world.region.nn),fieldB0(world.region.nn),
+          phi(world.region.nn), rho(world.region.nn),_world(world){
     
     if (RECOVERY){ 
       read_from_recovery(world.MPIconf);
@@ -25,11 +60,100 @@ Mesh::Mesh(const World& world) :
 
 void Mesh::set_fields(){
 	set_uniform_fields();
+ // test_poisson();
     fieldB0 = fieldB;
 
 } 
 
+void rhs (Array2D<double>& f )
+
+{
+  //double fnorm;
+  long i;
+  long j;
+  long nx = f.size().x();
+  long ny = f.size().y();
+  double x;
+  double y;
+//
+
+  for ( j = 0; j < ny; j++ )
+  {
+    y = ( double ) ( j ) / ( double ) ( ny - 1 );
+    for ( i = 0; i < nx; i++ )
+    {
+      x = ( double ) ( i ) / ( double ) ( nx - 1 );
+      if ( i == 0 || i == nx - 1 || j == 0 || j == ny - 1 )
+      {
+        f(i,j) = u_exact ( x, y );
+      }
+      else
+      {
+        f(i,j) = - uxxyy_exact ( x, y );
+      }
+    }
+  }
+
+  return;
+}
+
+void Mesh::test_poisson(){
+  const long2 size = fieldE.size();
+  //long sizex = _world.region.numCells_d1;
+  double dx = 1.0 / ((NumCellsX_glob+ ADD_NODES-1)*Dx);
+  double dy = 1.0 / ((NumCellsX_glob+ ADD_NODES-1)*Dy);
+  Array2D<double> rho(size),uexact(size);
+  rhs ( rho );
+
+    for( auto i = 0; i < size.x(); ++i){
+    for( auto j = 0; j < size.y(); ++j){
+      if (i==0 || i == size.x() -1 || j == 0 || j == size.y()-1 ) {
+        phi(i,j) = rho(i,j); //u_exact(i/double(size.x()-1),j/double(size.y()-1) );
+        //rho(i,j)=0.; 
+      }
+      else{
+        phi(i,j)=0.;
+        //exact(i,j) = u_exact(i/double(size.x()-1),j/double(size.y()-1) );
+        //rho(i,j) = - uxxyy_exact(i/double(size.x()-1),j/double(size.y()-1) ); 
+      }
+    }
+  }
+    for ( auto j = 0; j < size.y(); j++ )
+  {
+    auto y = ( double ) ( j ) / ( double ) ( size.y() - 1 );
+    for ( auto i = 0; i < size.x(); i++ )
+    {
+      auto x = ( double ) ( i ) / ( double ) ( size.x() - 1 );
+      uexact(i,j) = u_exact ( x, y );
+    }
+  }
+
+  solver_Poisson(rho, phi, _world,dx);
+
+  for( auto i = 0; i < size.x(); ++i){
+    for( auto j = 0; j < size.y(); ++j){
+      fieldE(i,j).x() = uexact(i,j);
+      fieldE(i,j).y() = phi(i,j);
+      fieldE(i,j).z() = rho(i,j);
+    }
+  }
+}
+
+void Mesh::get_phi(){
+  double dx = Dx;
+  const long2 size = rho.size();
+  solver_Poisson(rho, phi, _world,dx);
+
+  for( auto i = 0; i < size.x(); ++i){
+    for( auto j = 0; j < size.y(); ++j){
+      fieldE(i,j).x() = 0;//uexact(i,j);
+      fieldE(i,j).y() = phi(i,j);
+      fieldE(i,j).z() = rho(i,j);
+    }
+  }
+}
 void Mesh::set_uniform_fields(){
+
   const long2 size = fieldE.size();
   for( auto i = 0; i < size.x(); ++i){
     for( auto j = 0; j < size.y(); ++j){
@@ -40,7 +164,6 @@ void Mesh::set_uniform_fields(){
     }
   }
 }
-
 double Mesh::calc_energy_field(const Array2D<double3>& field) const{
   double potE = 0;
   const long2 size = field.size();
@@ -273,7 +396,14 @@ double3 Mesh::get_fieldE_in_pos(const double2& r)  const{
 
 
 void Mesh::update(long timestep){
-    
+      const long2 size = fieldE.size();
+ // for( auto i = 0; i < size.x(); ++i){
+   // for( auto j = 0; j < size.y(); ++j){
+     // if(fieldJ(i,j).x() != 0)
+     //   std::cout << "j = " << i << " " << j << " "<< fieldJ(i,j).x() <<"\n";
+   // }
+  //}
+
     fieldB -= fieldB0;
     laser_source(timestep);
     

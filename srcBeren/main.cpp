@@ -15,7 +15,7 @@ int main(int argc,char **argv){
 
 	MPIconf.set_topology();
 
-	Region region = split_region(regionGlob, MPIconf.rank_line(), MPIconf.size_line() );
+	Region region = split_region(regionGlob, MPIconf );
 /// Make modeling area
 	World world(regionGlob, region, MPIconf);	
 ///	Make mesh
@@ -28,7 +28,6 @@ int main(int argc,char **argv){
 	for( const auto &params  : stringParams){
 	    species.emplace_back(params,world);
 	}
-
 	Writer writer(world,mesh,species);
 
 	writer.output(StartTimeStep);
@@ -37,13 +36,13 @@ int main(int argc,char **argv){
 
 	//EMSolver solver(world);
 	Timer globalTimer("globalFunctions.time");
-
+	//exit(0);
 	for(auto timestep = StartTimeStep + 1; timestep <= MaxTimeStep; ++timestep){
 		
 		mesh.fieldJ.clear();
 
   		globalTimer.start("Collision");
-		collision(mesh,world,species,timestep);
+		//collision(mesh,world,species,timestep);
 		MPI_Barrier(MPI_COMM_WORLD);
 		globalTimer.finish("Collision");
 
@@ -55,10 +54,17 @@ int main(int argc,char **argv){
 			
 		globalTimer.start("ReduceCurrent");
 		mesh.reduce_current(MPIconf);
+		//mesh.rho.clear();
+		//for( auto &sp  : species){
+		//	sp.density_on_grid_update();
+		//	mesh.get_rho(sp.densityOnGrid);
+		//}
+
 		globalTimer.finish("ReduceCurrent");
 
   		globalTimer.start("Fields");
 		mesh.update(timestep);
+		//mesh.get_phi();
 		globalTimer.finish("Fields");
   		
   		globalTimer.start("Output");

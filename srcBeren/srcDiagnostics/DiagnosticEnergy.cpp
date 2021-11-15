@@ -57,10 +57,10 @@ void Writer::write_energies(long timestep){
     ss << energyInject << " ";
   }
   std::vector<double> vecEnergy = { diagData.energyFieldE, diagData.energyFieldB,
-              diagData.powerRad.x_min, diagData.powerRad.x_max,
-              diagData.powerRad.y_min, diagData.powerRad.y_max,
-              diagData.powerRadAvg.x_min, diagData.powerRadAvg.x_max,
-              diagData.powerRadAvg.y_min, diagData.powerRadAvg.y_max };
+              diagData.powerRadX[0], diagData.powerRadX[1],
+              diagData.powerRadY[1], diagData.powerRadY[1],
+              diagData.powerRadAvgX[0], diagData.powerRadAvgX[1],
+              diagData.powerRadAvgY[0], diagData.powerRadAvgY[1] };
   
   MPI_Allreduce ( MPI_IN_PLACE, &vecEnergy[0], vecEnergy.size(), MPI_DOUBLE, MPI_SUM, MPIconf.comm_line() );
 
@@ -104,8 +104,8 @@ void Writer::write_energies_half(long timestep){
   }
   
   std::vector<double> vecEnergy = { diagData.energyFieldEHalf, diagData.energyFieldBHalf,
-              diagData.powerRadHalf.y_min, diagData.powerRadHalf.y_max,
-              diagData.powerRadAvgHalf.y_min, diagData.powerRadAvgHalf.y_max };
+              diagData.powerRadHalfY[0], diagData.powerRadHalfY[1],
+              diagData.powerRadAvgHalfY[0], diagData.powerRadAvgHalfY[1] };
   
   MPI_Allreduce ( MPI_IN_PLACE, &vecEnergy[0], vecEnergy.size(), MPI_DOUBLE, MPI_SUM, MPIconf.comm_line() );
 
@@ -130,56 +130,57 @@ void DiagData::calc_radiation_Pointing(const Mesh &mesh,const Region &region){
   double3 fieldEAvg;
   double3 fieldBAvg;
   
-  powerRad.clear();
+  powerRadX = {0,0};
+  powerRadY = {0,0};
   
   if(region.boundType_d1[0] == OPEN){
-      i = (zondRadX[0] - region.origin) / Dx;
+      i = (params.sliceRadiationLineX[0] - region.origin) / Dx;
       for( j = 0; j < region.numCells_d2; j++){
           fieldEAvg = mesh.get_fieldE_in_cell(i,j);
           fieldBAvg = mesh.get_fieldB_in_cell(i,j);
-          powerRadLine.x_min(j) += Dt*Dy*fabs(fieldBAvg.z()*fieldEAvg.y()-fieldEAvg.z()*fieldBAvg.y());
-          powerRad.x_min += powerRadLine.x_min(j);
+          powerRadLineX[0](j) += Dt*Dy*fabs(fieldBAvg.z()*fieldEAvg.y()-fieldEAvg.z()*fieldBAvg.y());
+          powerRadX[0] += powerRadLineX[0](j);
         }
     }
     if(region.boundType_d1[1] == OPEN){
-        i = (zondRadX[1] - region.origin) / Dx;
+        i = (params.sliceRadiationLineX[1] - region.origin) / Dx;
         for( j = 0; j < region.numCells_d2 ; j++){
           fieldEAvg = mesh.get_fieldE_in_cell(i,j);
           fieldBAvg = mesh.get_fieldB_in_cell(i,j);
-          powerRadLine.x_max(j) += Dt*Dy*fabs(fieldBAvg.z()*fieldEAvg.y()-fieldEAvg.z()*fieldBAvg.y());
-          powerRad.x_max += powerRadLine.x_max(j);
+          powerRadLineX[1](j) += Dt*Dy*fabs(fieldBAvg.z()*fieldEAvg.y()-fieldEAvg.z()*fieldBAvg.y());
+          powerRadX[1] += powerRadLineX[1](j);
         }
     }
     
-    j = zondRadY[0] / Dy;
+    j = params.sliceRadiationLineY[0] / Dy;
     for (i = 0; i < region.numCells_d1 ; i++){
         fieldEAvg = mesh.get_fieldE_in_cell(i,j);
         fieldBAvg = mesh.get_fieldB_in_cell(i,j);
-        powerRadLine.y_min(i) += Dt*Dx * fabs(fieldEAvg.x()*fieldBAvg.z()-fieldEAvg.z()*fieldBAvg.x());
-        powerRad.y_min += powerRadLine.y_min(i);
+        powerRadLineY[0](i) += Dt*Dx * fabs(fieldEAvg.x()*fieldBAvg.z()-fieldEAvg.z()*fieldBAvg.x());
+        powerRadY[0] += powerRadLineY[0](i);
     }
-    j = zondRadY[1] / Dy;
+    j = params.sliceRadiationLineY[1] / Dy;
     for (i = 0; i < region.numCells_d1 ; i++){
         fieldEAvg = mesh.get_fieldE_in_cell(i,j);
         fieldBAvg = mesh.get_fieldB_in_cell(i,j);
-        powerRadLine.y_max(i) += Dt*Dx * fabs(fieldEAvg.x()*fieldBAvg.z()-fieldEAvg.z()*fieldBAvg.x());
-        powerRad.y_max += powerRadLine.y_max(i);
+        powerRadLineY[1](i) += Dt*Dx * fabs(fieldEAvg.x()*fieldBAvg.z()-fieldEAvg.z()*fieldBAvg.x());
+        powerRadY[1] += powerRadLineY[1](i);
     }    
 }
 
 void DiagData::calc_radiation_Pointing_half(const Mesh &mesh,const Region &region){
-  long i,j;
+  long i;
   double3 fieldEAvg;
   double3 fieldBAvg;
   
-  powerRadHalf.clear();
-  
+  powerRadHalfY = {0,0};  
+    
     for (i = 0; i < region.numCells_d1 ; i++){
       double coordX = region.get_coord_from_index(i);
       double2 coordGlob =  region.get_coord_glob(double2(coordX,0.));
       if( coordGlob.x() > HalfPointCoordX ) continue;
-        powerRadHalf.y_min += powerRadLine.y_min(i);
-        powerRadHalf.y_max += powerRadLine.y_max(i);
+        powerRadHalfY[0] += powerRadLineY[0](i);
+        powerRadHalfY[1] += powerRadLineY[1](i);
     }    
 }
 
@@ -190,103 +191,232 @@ void DiagData::calc_radiation_Pointing_avg(const Mesh &mesh,const Region &region
   long t1 = timestep % sizeT;
   double3 fieldE, fieldB;
   double pRad;
-  powerRadAvg.clear();
+  powerRadAvgX = {0.,0.};
+  powerRadAvgY = {0.,0.};
 
   if(region.boundType_d1[0] == OPEN){
-      i = (zondRadX[0] - region.origin) / Dx;
+      i = (params.sliceRadiationLineX[0] - region.origin) / Dx;
       for( j = 0; j < region.numCells_d2; j++){
           fieldE = fieldB = 0.;
-          for( t =  0; t < fieldEAvgLine.x_min.size().y(); t++){
-            fieldE += fieldEAvgLine.x_min(j,t);
-            fieldB += fieldBAvgLine.x_min(j,t);
+          for( t =  0; t < fieldEAvgLineX[0].size().y(); t++){
+            fieldE += fieldEAvgLineX[0](j,t);
+            fieldB += fieldBAvgLineX[0](j,t);
           }
 
           fieldE = mesh.get_fieldE_in_cell(i,j)
                               - Dt/(2.*PI)*fieldE;
           fieldB = mesh.get_fieldB_in_cell(i,j)
                               - Dt/(2.*PI)*fieldB;
-          powerRadAvgLine.x_min(j,t1) =  Dt*Dy*fabs(fieldB.z()*fieldE.y()-fieldE.z()*fieldB.y());
+          powerRadAvgLineX[0](j,t1) =  Dt*Dy*fabs(fieldB.z()*fieldE.y()-fieldE.z()*fieldB.y());
         }
     }
     if(region.boundType_d1[1] == OPEN){
-      i = (zondRadX[1]-region.origin) / Dx;
+      i = (params.sliceRadiationLineX[1]-region.origin) / Dx;
       for( j = 0; j < region.numCells_d2 ; j++){
           fieldE = fieldB = 0.;
-          for( t =  0; t < fieldEAvgLine.x_max.size().y(); t++){
-            fieldE += fieldEAvgLine.x_max(j,t);
-            fieldB += fieldBAvgLine.x_max(j,t);
+          for( t =  0; t < fieldEAvgLineX[1].size().y(); t++){
+            fieldE += fieldEAvgLineX[1](j,t);
+            fieldB += fieldBAvgLineX[1](j,t);
           }
           fieldE = mesh.get_fieldE_in_cell(i,j) 
                             - Dt/(2.*PI)*fieldE;
           fieldB = mesh.get_fieldB_in_cell(i,j)
                              - Dt/(2.*PI)*fieldB;
-          powerRadAvgLine.x_max(j,t1) = Dt*Dy*fabs(fieldB.z()*fieldE.y()-fieldE.z()*fieldB.y());
+          powerRadAvgLineX[1](j,t1) = Dt*Dy*fabs(fieldB.z()*fieldE.y()-fieldE.z()*fieldB.y());
 
         }
     }
-    j = zondRadY[0] / Dy;
+    j = params.sliceRadiationLineY[0] / Dy;
     for ( i = 0; i < region.numCells_d1; i++){
          fieldE =  fieldB = 0.;
-        for( t =  0; t < fieldEAvgLine.y_min.size().y(); t++){
-            fieldE += fieldEAvgLine.y_min(i,t);
-            fieldB += fieldBAvgLine.y_min(i,t);
+        for( t =  0; t < fieldEAvgLineY[0].size().y(); t++){
+            fieldE += fieldEAvgLineY[0](i,t);
+            fieldB += fieldBAvgLineY[0](i,t);
         }
         fieldE = mesh.get_fieldE_in_cell(i,j)
                           - Dt/(2.*PI)*fieldE;
         fieldB = mesh.get_fieldB_in_cell(i,j)
                           - Dt/(2.*PI)*fieldB;
-        powerRadAvgLine.y_min(i,t1) =  Dt*Dx * fabs(fieldE.x()*fieldB.z()-fieldE.z()*fieldB.x());
+        powerRadAvgLineY[0](i,t1) =  Dt*Dx * fabs(fieldE.x()*fieldB.z()-fieldE.z()*fieldB.x());
     }
-    j = zondRadY[1] / Dy;
+    j = params.sliceRadiationLineY[1] / Dy;
     for ( i = 0; i < region.numCells_d1; i++){
          fieldE =  fieldB = 0.;
-        for( t =  0; t < fieldEAvgLine.y_max.size().y(); t++){
-            fieldE += fieldEAvgLine.y_max(i,t);
-            fieldB += fieldBAvgLine.y_max(i,t);
+        for( t =  0; t < fieldEAvgLineY[1].size().y(); t++){
+            fieldE += fieldEAvgLineY[1](i,t);
+            fieldB += fieldBAvgLineY[1](i,t);
         }
         fieldE = mesh.get_fieldE_in_cell(i,j)
                           - Dt/(2.*PI)*fieldE;
         fieldB = mesh.get_fieldB_in_cell(i,j)
                           - Dt/(2.*PI)*fieldB;
-        powerRadAvgLine.y_max(i,t1) =  Dt*Dx * fabs(fieldE.x()*fieldB.z()-fieldE.z()*fieldB.x());
+        powerRadAvgLineY[1](i,t1) =  Dt*Dx * fabs(fieldE.x()*fieldB.z()-fieldE.z()*fieldB.x());
     }
 
     for( i = region.dampCells_d1[0]; i < region.numCells_d1 - region.dampCells_d1[1];i++){
-      pRad = powerRadAvgLine.y_min.sum_d2(i)/(2*PI);
-      powerRadAvg.y_min += pRad;
-      pRad = powerRadAvgLine.y_max.sum_d2(i)/(2*PI);
-      powerRadAvg.y_max += pRad;
+      pRad = powerRadAvgLineY[0].sum_d2(i)/(2*PI);
+      powerRadAvgY[0] += pRad;
+      pRad = powerRadAvgLineY[1].sum_d2(i)/(2*PI);
+      powerRadAvgY[1] += pRad;
     }
     
     for(i = region.dampCells_d2; i < region.numCells_d2 - region.dampCells_d2; i++){
-      pRad = powerRadAvgLine.x_min.sum_d2(i)/(2*PI);
-      powerRadAvg.x_min += pRad;        
-      pRad = powerRadAvgLine.x_max.sum_d2(i)/(2*PI);
-      powerRadAvg.x_max += pRad;     
+      pRad = powerRadAvgLineX[0].sum_d2(i)/(2*PI);
+      powerRadAvgX[0] += pRad;        
+      pRad = powerRadAvgLineX[1].sum_d2(i)/(2*PI);
+      powerRadAvgX[1] += pRad;     
     }
 }
 
 void DiagData::calc_radiation_Pointing_avg_half(const Mesh &mesh,const Region &region,long timestep){
-  long i,j,t;
-  long sizeT = long(2 * PI / Dt);
-  long t1 = timestep % sizeT;
+  long i;
   double3 fieldE, fieldB;
   double pRad;
-  powerRadAvgHalf.clear();
+  powerRadAvgHalfY = {0.,0.};
 
-    for( i = region.dampCells_d1[0]; i < region.numCells_d1 - region.dampCells_d1[1];i++){
+    for( i = 0; i < region.numCells_d1 ;i++){
       double coordX = region.get_coord_from_index(i);
       double2 coordGlob =  region.get_coord_glob(double2(coordX,0.));
       if( coordGlob.x() > HalfPointCoordX ) continue;
       
-      pRad = powerRadAvgLine.y_min.sum_d2(i)/(2*PI);
-      powerRadAvgHalf.y_min += pRad;
-      pRad = powerRadAvgLine.y_max.sum_d2(i)/(2*PI);
-      powerRadAvgHalf.y_max += pRad;
+      pRad = powerRadAvgLineY[0].sum_d2(i)/(2*PI);
+      powerRadAvgHalfY[0] += pRad;
+      pRad = powerRadAvgLineY[1].sum_d2(i)/(2*PI);
+      powerRadAvgHalfY[1] += pRad;
     }
 }
 
 
+void Writer::write_line_dataY(const Array1D<double>& array, long sizeData,const std::string& fname, MPI_File& mfile ,const MPI_Topology &MPIconf , long currentStep){
+   
+    if (!MPIconf.is_master_depth()) return;
+
+    MPI_Status status;
+   // char filename[80];
+    float* floatData = new float[sizeData];
+
+    //long startWrite, sizeWrite;
+    static float info;
+    long i; 
+    static long accum_sizeData;
+    if( currentStep == 0){
+        //sprintf(filename, fname);
+        MPI_File_open(MPIconf.comm_line(), fname.c_str(), MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &mfile);
+        //info = float(sizeData*MPIconf.size_line());
+        accum_sizeData = MPIconf.accum_sum_line(sizeData);
+        info = float(accum_sizeData+sizeData);// float(sizeData* MPIconf.size_line() );
+        if(MPIconf.is_last_line()){   
+            MPI_File_write_at(mfile, 0, &info, 1, MPI_FLOAT, &status);
+        }
+        
+      MPI_Barrier(MPIconf.comm_line());
+    }
+
+    for( i = 0; i < sizeData; i++){
+      floatData[i] = float(array(i) );
+    }
+
+    long sizeWrite = info*sizeof(float);
+    long startWrite = accum_sizeData*sizeof(float) + sizeof(float);
+
+
+    //startWrite = MPIconf.rank_line()*sizeData*sizeof(float) + sizeof(float);
+    //sizeWrite = MPIconf.size_line()*sizeData*sizeof(float);
+    startWrite += sizeWrite*currentStep;
+
+    MPI_File_write_at(mfile, startWrite, floatData, sizeData, MPI_FLOAT, &status);
+        delete[] floatData;
+
+}
+
+void Writer::write_line_dataX(const Array1D<double>& array, long sizeData, const std::string& fname, MPI_File& mfile ,const MPI_Topology &MPIconf , long currentStep){
+   
+    MPI_Status status;
+    //char filename[80];
+    float* floatData = new float[sizeData];
+
+    long startWrite;
+    float info;
+    long i; 
+
+    if( currentStep == 0){
+        //sprintf(filename, fname);
+        MPI_File_open(MPIconf.comm_depth(), fname.c_str(), MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &mfile);
+        info = float(sizeData);
+           if (MPIconf.is_master_depth())
+            MPI_File_write_at(mfile, 0, &info, 1, MPI_FLOAT, &status);
+    }
+
+    startWrite = sizeData*sizeof(float)*currentStep;
+
+        for(i = 0; i < sizeData; i++){
+            floatData[i] = float(array(i) );
+        }
+        if (MPIconf.is_master_depth())
+        MPI_File_write_at(mfile, startWrite + sizeof(float), floatData, sizeData, MPI_FLOAT, &status);
+        delete[] floatData;
+}
+
+
+
+void Writer::write_radiation_line(long timestep){
+    const Region &region = _world.region;
+    const MPI_Topology &MPIconf = _world.MPIconf;
+
+    static MPI_File fRadX_min,fRadX_max,fRadY_min,fRadY_max;
+    static long currentStep = 0; 
+
+    write_line_dataY(diagData.powerRadLineY[0], region.numCells_d1,".//Fields//Diag1D//PRadY_0.bin", fRadY_min,MPIconf ,currentStep);
+    write_line_dataY(diagData.powerRadLineY[1], region.numCells_d1,".//Fields//Diag1D//PRadY_1.bin", fRadY_max,MPIconf ,currentStep);
+
+    if(region.boundType_d1[0]==OPEN){
+          write_line_dataX(diagData.powerRadLineX[0], region.numCells_d2,".//Fields//Diag1D//PRadX_0.bin", fRadX_min,MPIconf ,currentStep);
+    }
+    if(region.boundType_d1[1]==OPEN){
+          write_line_dataX(diagData.powerRadLineX[1], region.numCells_d2,".//Fields//Diag1D//PRadX_1.bin", fRadX_max,MPIconf ,currentStep);
+    }
+    currentStep++;
+}
+
+void Writer::write_radiation_avg_line(long timestep){
+    const Region &region = _world.region;
+    const MPI_Topology &MPIconf = _world.MPIconf;
+
+    static MPI_File fRadX_min,fRadX_max,fRadY_min,fRadY_max;
+
+    Array1D<double> doubleDataY(region.numCells_d1);
+    Array1D<double> doubleDataX(region.numCells_d2);
+    static long currentStep = 0; 
+    
+    for(auto i = 0; i < region.numCells_d1; i++){
+        doubleDataY(i) = float( diagData.powerRadAvgLineY[0].sum_d2(i)/(2*PI) );
+    }
+    
+    write_line_dataY(doubleDataY, region.numCells_d1,".//Fields//Diag1D//PRadAvgY_0.bin", fRadX_min,MPIconf ,currentStep);
+    for(auto i = 0; i < region.numCells_d1; i++){
+        doubleDataY(i) = float( diagData.powerRadAvgLineY[1].sum_d2(i)/(2*PI) );
+    }
+    
+    write_line_dataY(doubleDataY, region.numCells_d1,".//Fields//Diag1D//PRadAvgY_1.bin", fRadX_max,MPIconf ,currentStep);
+
+    if(region.boundType_d1[0]==OPEN){
+    for(auto i = 0; i < region.numCells_d2; i++){
+        doubleDataX(i) = float( diagData.powerRadAvgLineX[0].sum_d2(i)/(2*PI) );
+    }
+    
+          write_line_dataX(doubleDataX, region.numCells_d2,".//Fields//Diag1D//PRadAvgY_0.bin", fRadY_min,MPIconf ,currentStep);
+    }
+    if(region.boundType_d1[1]==OPEN){
+        for(auto i = 0; i < region.numCells_d2; i++){
+        doubleDataX(i) = float( diagData.powerRadAvgLineX[1].sum_d2(i)/(2*PI) );
+    }
+    
+          write_line_dataX(doubleDataX, region.numCells_d2,".//Fields//Diag1D//PRadAvgY_1.bin", fRadY_max,MPIconf ,currentStep);
+    }
+    currentStep++;
+
+}
+/*
 void Writer::write_radiation_line(long timestep){
     const Region &region = _world.region;
     const MPI_Topology &MPIconf = _world.MPIconf;
@@ -296,12 +426,12 @@ void Writer::write_radiation_line(long timestep){
     static MPI_File fRadX_min,fRadX_max,fRadY_min,fRadY_max;
     MPI_Status status;
     char filename[80];
-    int sizeDataX = (region.numCells_d1 - region.dampCells_d1[0] - region.dampCells_d1[1]);
-    int sizeDataY = (region.numCells_d2 - 2*region.dampCells_d2);
+    long sizeDataX = (region.numCells_d1);// - region.dampCells_d1[0] - region.dampCells_d1[1]);
+    long sizeDataY = (region.numCells_d2);
     static float* floatDataX = new float[sizeDataX];
     static float* floatDataY = new float[sizeDataY];
     static long currentStep = 0; 
-    int startWrite, sizeWrite;
+    long startWrite, sizeWrite;
     float info;
     long i,indx; 
 
@@ -347,7 +477,8 @@ void Writer::write_radiation_line(long timestep){
     MPI_File_write_at(fRadY_min, startWrite, floatDataX, sizeDataX, MPI_FLOAT, &status);
     
     for( i = 0; i < sizeDataX; i++){
-      indx = region.dampCells_d1[0];
+     // indx = region.dampCells_d1[0];
+      //floatDataX[i] = float(diagData.powerRadLine.y_max(i+indx) );
       floatDataX[i] = float(diagData.powerRadLine.y_max(i+indx) );
     }
     MPI_File_write_at(fRadY_max, startWrite, floatDataX, sizeDataX, MPI_FLOAT, &status);
@@ -357,7 +488,8 @@ void Writer::write_radiation_line(long timestep){
     
     if(region.boundType_d1[0]==OPEN){
         for(i = 0; i < sizeDataY; i++){
-            indx = region.dampCells_d2;
+            //indx = region.dampCells_d2;
+            //floatDataY[i] = float(diagData.powerRadLine.x_min(i+indx) );
             floatDataY[i] = float(diagData.powerRadLine.x_min(i+indx) );
         }
         MPI_File_write_at(fRadX_min, startWrite + sizeof(float), floatDataY, sizeDataY, MPI_FLOAT, &status);
@@ -365,7 +497,8 @@ void Writer::write_radiation_line(long timestep){
 
     if(region.boundType_d1[1]==OPEN){
         for(i = 0; i < sizeDataY; i++){
-            indx = region.dampCells_d2;            
+            //indx = region.dampCells_d2;            
+            //floatDataY[i] = float(diagData.powerRadLine.x_max(i+indx) );
             floatDataY[i] = float(diagData.powerRadLine.x_max(i+indx) );
         }
         MPI_File_write_at(fRadX_max, startWrite + sizeof(float), floatDataY, sizeDataY, MPI_FLOAT, &status);
@@ -384,8 +517,8 @@ void Writer::write_radiation_avg_line(long timestep){
     MPI_Status status;
 
     char filename[50];
-    int sizeDataX = (region.numCells_d1 - region.dampCells_d1[0] - region.dampCells_d1[1]);
-    int sizeDataY = (region.numCells_d2 - 2*region.dampCells_d2);
+    long sizeDataX = (region.numCells_d1 - region.dampCells_d1[0] - region.dampCells_d1[1]);
+    long sizeDataY = (region.numCells_d2 - 2*region.dampCells_d2);
     static float* floatDataX = new float[sizeDataX];
     static float* floatDataY = new float[sizeDataY];
     static long currentStep = 0; 
@@ -459,191 +592,4 @@ void Writer::write_radiation_avg_line(long timestep){
 
     currentStep++;
 }
-
-/*
-void Energies::calc_radiation_Pointing_avg(const World &world, long timestep){
-  long i,j,t;
-  long sizeT = long(2 * PI / Dt);
-  long t1 = timestep % sizeT;
-  const Region &region = world.region; 
-  double3 fieldEAvgLeft, fieldEAvgRight, fieldEAvgTop, fieldEAvgBottom;
-  double3 fieldBAvgLeft, fieldBAvgRight, fieldBAvgTop, fieldBAvgBottom;
-
-  
-  if(region.boundType_d1[0] == OPEN){
-      i = (fieldsAvgLine_x1 - region.origin) / Dx;
-      for( j = 0; j < region.numCells_d2; ++j){
-          fieldEAvgLeft = fieldBAvgLeft = 0.;
-          for( t =  0; t < world.fieldEAvgLineLeft.size_d2(); t++){
-            fieldEAvgLeft += world.fieldEAvgLineLeft(j,t);
-            fieldBAvgLeft += world.fieldBAvgLineLeft(j,t);
-          }
-          fieldEAvgLeft = world.get_fieldE_in_cell(i,j)
-                              - Dt/(2.*PI)*fieldEAvgLeft;
-          fieldBAvgLeft = world.get_fieldB_in_cell(i,j)
-                              - Dt/(2.*PI)*fieldBAvgLeft;
-
-          powerRadLineAvgLeft(j,t1) = Dt*Dy*fabs(fieldBAvgLeft.z()*fieldEAvgLeft.y()-fieldEAvgLeft.z()*fieldBAvgLeft.y());
-        }
-    }
-    if(region.boundType_d1[1] == OPEN){
-      i = (fieldsAvgLine_x2 - region.origin) / Dx;
-      for( j = 0; j < region.numCells_d2; ++j){
-          fieldE = fieldBAvgRight = 0.;
-          for( t =  0; t < world.fieldEAvgLineRight.size_d2(); t++){
-            fieldEAvgRight += world.fieldEAvgLineLeft(j,t);
-            fieldBAvgRight += world.fieldBAvgLineLeft(j,t);
-          }
-
-          fieldEAvgRight = world.get_fieldE_in_cell(i,j) 
-                            - Dt/(2.*PI)*fieldEAvgRight;
-
-          fieldBAvgRight = world.get_fieldB_in_cell(i,j)
-                             - Dt/(2.*PI)*fieldBAvgRight;
-          powerRadLineAvgRight(j,t1) = Dt*Dy*fabs(fieldBAvgRight.z()*fieldEAvgRight.y()-fieldEAvgRight.z()*fieldBAvgRight.y());
-        }
-    }
-
-    j = fieldsAvgLine_y1 / Dy;
-    for (i = 0; i < region.numCells_d1;i++){
-         fieldEAvgTop =  fieldBAvgTop = 0.;
-        for( t =  0; t < world.fieldEAvgLineRight.size_d2(); t++){
-            fieldEAvgTop += world.fieldEAvgLineTop(i,t);
-            fieldBAvgTop += world.fieldBAvgLineTop(i,t);
-        }
-        fieldEAvgTop = world.get_fieldE_in_cell(i,j)
-                          - Dt/(2.*PI)*fieldEAvgTop;
-        fieldBAvgTop = world.get_fieldB_in_cell(i,j)
-                          - Dt/(2.*PI)*fieldBAvgTop;
-        powerRadLineAvgTop(i,t1) = Dt*Dx * fabs(fieldEAvgTop.x()*fieldBAvgTop.z()-fieldEAvgTop.z()*fieldBAvgTop.x());
-    }
-    j = fieldsAvgLine_y2 / Dy;
-    for (i = 0; i < region.numCells_d1; ++i){
-         fieldEAvgBottom =  fieldBAvgBottom = 0.;
-        for( t =  0; t < world.fieldEAvgLineRight.size_d2(); t++){
-            fieldEAvgBottom += world.fieldEAvgLineTop(i,t);
-            fieldBAvgBottom += world.fieldBAvgLineTop(i,t);
-        }
-        fieldEAvgBottom = world.get_fieldE_in_cell(i,j)
-                          - Dt/(2.*PI)*fieldEAvgBottom;
-        fieldBAvgBottom = world.get_fieldB_in_cell(i,j)
-                          - Dt/(2.*PI)*fieldBAvgBottom;
-        powerRadLineAvgBottom(i,t1) = Dt*Dx * fabs(fieldEAvgBottom.x()*fieldBAvgBottom.z()-fieldEAvgBottom.z()*fieldBAvgBottom.x());
-    }
-    
-}
-
-void RWriter::write_radiation1D(Region &region,long timestep){
-
-      if (MPIconf.RankDepth != 0) return;
-
-    FILE* fDamp;
-  char filename[100];
-  long i;
-     
-  sprintf(filename, ".//Fields//Diag1D//PRadTop_%03ld_%03d",timestep / TimeDelay1D,MPIconf.RankLine);
-  fDamp = fopen(filename, "w");
-  fprintf(fDamp, "%s %s %f\n",  "# x_coord", "Pointing_Radiation y = ",fieldsAvgLine_y1); 
-  for( i = region.dampCells_d1[0]; i < region.numCells_d1 - region.dampCells_d1[1]; ++i){
-    fprintf(fDamp, "%g %g\n",  Dx*i + region.origin- Dx*DampCellsX_glob[0], energy.powerRadLineTop(i));
-  }
-  fclose(fDamp);
-  sprintf(filename, ".//Fields//Diag1D//PRadBottom_%03ld_%03d",timestep / TimeDelay1D,MPIconf.RankLine);
-  fDamp = fopen(filename, "w");
-  fprintf(fDamp, "%s %s %f\n",  "# x_coord", "Pointing_Radiation y = ",fieldsAvgLine_y1); 
-  for( i = region.dampCells_d1[0]; i < region.numCells_d1 - region.dampCells_d1[1]; ++i){
-    fprintf(fDamp, "%g %g\n",  Dx*i + region.origin- Dx*DampCellsX_glob[0], energy.powerRadLineBottom(i));
-  }
-  fclose(fDamp);
-  if(MPIconf.RankLine==0){
-      sprintf(filename, ".//Fields//Diag1D//PRadLeft_%03ld",timestep / TimeDelay1D);
-      fDamp = fopen(filename, "w"); 
-      fprintf(fDamp, "%s %s %f\n",  "# y_coord", "Pointing_Radiation, x =", fieldsAvgLine_x1 - Dx*DampCellsX_glob[0]); 
-      for(i=0;i<region.numCells_d2- region.dampCells_d2;i++){
-        fprintf(fDamp, "%g %g\n",  Dy*i, energy.powerRadLineLeft(i));
-      }
-      fclose(fDamp);
-  }
-  
-  if(MPIconf.RankLine==MPIconf.SizeLine-1){
-      sprintf(filename, ".//Fields//Diag1D//PRadRight_%03ld",timestep / TimeDelay1D);
-      fDamp = fopen(filename, "w"); 
-      fprintf(fDamp, "%s %s %f\n",  "# y_coord", "Pointing_Radiation, x =", fieldsAvgLine_x2 - Dx*DampCellsX_glob[0]); 
-      for(i = 0; i < region.numCells_d2 - region.dampCells_d2; ++i){
-        fprintf(fDamp, "%g %g\n",  Dy*i, energy.powerRadLineRight(i));
-      }
-      fclose(fDamp);    
-  }
-  
-
-}
-
-void RWriter::write_radiation_avg1D(Region &region,long timestep){
-
-      if (MPIconf.RankDepth != 0) return;
-
-    FILE* fDamp;
-  char filename[100];
-  long i,t;
-  energy.powerRadAvgLeft = energy.powerRadAvgRight = energy.powerRadAvgTop = energy.powerRadAvgBottom = 0.;
-  double pRad;
-  sprintf(filename, ".//Fields//Diag1D//PRadAvgTop_%03ld_%03d",timestep / TimeDelay1D,MPIconf.RankLine);
-  fDamp = fopen(filename, "w");
-  fprintf(fDamp, "%s %s %f\n",  "# x_coord", "Pointing_Radiation y = ",fieldsAvgLine_y1); 
-  for( i = region.dampCells_d1[0]; i < region.numCells_d1 - region.dampCells_d1[1]; ++i){
-        pRad = 0;
-    for( t =  0; t < energy.powerRadLineAvgTop.size_d2(); t++){
-      pRad += energy.powerRadLineAvgTop(i,t)/ (2.*PI);
-    }
-    fprintf(fDamp, "%g %g\n",  Dx*i + region.origin- Dx*DampCellsX_glob[0], pRad);
-      energy.powerRadAvgTop += pRad;
-
-  }
-  fclose(fDamp);
-    sprintf(filename, ".//Fields//Diag1D//PRadAvgBottom_%03ld_%03d",timestep / TimeDelay1D,MPIconf.RankLine);
-  fDamp = fopen(filename, "w");
-  fprintf(fDamp, "%s %s %f\n",  "# x_coord", "Pointing_Radiation y = ",fieldsAvgLine_y1); 
-  for( i = region.dampCells_d1[0]; i < region.numCells_d1 - region.dampCells_d1[1]; ++i){
-        pRad = 0;
-    for( t =  0; t < energy.powerRadLineAvgBottom.size_d2(); t++){
-      pRad += energy.powerRadLineAvgBottom(i,t)/ (2.*PI);
-    }
-    fprintf(fDamp, "%g %g\n",  Dx*i + region.origin - Dx*DampCellsX_glob[0], pRad);
-      energy.powerRadAvgBottom += pRad;
-
-  }
-  fclose(fDamp);
-  if(MPIconf.RankLine==0){
-      sprintf(filename, ".//Fields//Diag1D//PRadAvgLeft_%03ld",timestep / TimeDelay1D);
-      fDamp = fopen(filename, "w"); 
-
-      fprintf(fDamp, "%s %s %f\n",  "# y_coord", "Pointing_Radiation, x =", fieldsAvgLine_x1 - Dx*DampCellsX_glob[0]); 
-      for(i = 0 ; i < region.numCells_d2 - region.dampCells_d2; ++i){
-         pRad = 0;
-        for( t =  0; t < energy.powerRadLineAvgLeft.size_d2(); t++){
-          pRad += energy.powerRadLineAvgLeft(i,t)/ (2.*PI);
-        }
-        fprintf(fDamp, "%g %g\n",  Dy*i, pRad);
-                energy.powerRadAvgLeft += pRad;
-      }
-      fclose(fDamp);
-  }
-  
-  if(MPIconf.RankLine==MPIconf.SizeLine-1){
-      sprintf(filename, ".//Fields//Diag1D//PRadAvgRight_%03ld",timestep / TimeDelay1D);
-      fDamp = fopen(filename, "w"); 
-
-      fprintf(fDamp, "%s %s %f\n",  "# y_coord", "Pointing_Radiation, x =", fieldsAvgLine_x2 - Dx*DampCellsX_glob[0]); 
-      for(i = 0; i < region.numCells_d2 - region.dampCells_d2; ++i){
-        pRad = 0;
-        for( t =  0; t < energy.powerRadLineAvgRight.size_d2(); ++t){
-            pRad += energy.powerRadLineAvgRight(i,t) / (2.*PI);
-        }
-        fprintf(fDamp, "%g %g\n",  Dy*i, pRad);
-        energy.powerRadAvgRight += pRad;
-      }
-      fclose(fDamp);    
-  }
-  
-
-}*/
+*/

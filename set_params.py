@@ -5,7 +5,7 @@ sys.path.insert(0, "./Scripts")
 from setInitParams import *
 from math import asin, sqrt,sin
 
-DirName = "Res_Beren2D_1.1_las"
+DirName = "Res_Beren2D_1.5BigAreaLongTime"
 
 
 DampType = enum("NONE","DAMP","PML")
@@ -18,7 +18,7 @@ BoundTypeX_glob = [BoundType.OPEN, BoundType.OPEN]
 BoundTypeY_glob = BoundType.OPEN
 
 
-Queue = "home" # type of queue
+Queue = "48" # type of queue
 Cluster = "nks1p" # cluster name (spb, nsu, sscc)
 
 ####
@@ -40,36 +40,38 @@ UPD_FIELDS = 1 # Update Fields (for Debug)
 
 #####
 
-NumProcs = 4 # number of processors
-NumAreas = 4 # Number of decomposition region
+NumProcs = 48*2 # number of processors
+NumAreas = 48 # Number of decomposition region
 
 
-Dx = 0.1 # step on X
-Dy = 0.1 # step on Y
+Dx = 0.05 # step on X
+Dy = 0.05 # step on Y
 
-laserRightPathCells = 200
+scale = 2
 
-PlasmaCellsX_glob = 400 + laserRightPathCells # Number of cells for Plasma on Z
+laserRightPathCells = scale*200
 
-PlasmaCellsY_glob = 1000 # Number of cells for Plasma on R 
+PlasmaCellsX_glob = scale*5300 + laserRightPathCells # Number of cells for Plasma on Z
 
-NumCellsY_glob = 1600 # NumbeY of all cells in computation domain on R
+PlasmaCellsY_glob = scale*1000 # Number of cells for Plasma on R 
 
+NumCellsY_glob = scale*1600 # NumbeY of all cells in computation domain on R
 
-DampCellsX_glob = [70,70] # Number of Damping layer cells on Z
-DampCellsXP_glob = [10,10] # Number of Damping layer cells on Z near Plasma 
-DampCellsY_glob = 70 # Number of Damping layer cells on Y
+damp =70*scale
+DampCellsX_glob = [damp,damp] # Number of Damping layer cells on Z
+DampCellsXP_glob = [scale*10,scale*10] # Number of Damping layer cells on Z near Plasma 
+DampCellsY_glob = damp # Number of Damping layer cells on Y
 
 NumCellsX_glob = PlasmaCellsX_glob + DampCellsX_glob[0]+DampCellsX_glob[1] # Number of all cells in computation domain on Z
 
 
-sigma0 = 10.
+sigma0 = 30.
 
-NumPartPerLine = 1 # Number of particles per line segment cell 
+NumPartPerLine = 8 # Number of particles per line segment cell 
 NumPartPerCell = NumPartPerLine * NumPartPerLine # Number of particles per cell
 
-MaxTime = 800 # in 1/w_p
-RecTime = 1001 #
+MaxTime = 1800 # in 1/w_p
+RecTime = 1601 #
 
 
 DiagDelay2D = 4 # in 1 / w_p
@@ -106,22 +108,23 @@ TimeStepDelayDiag1D = int(round(DiagDelay1D/Dt))
 #### ZONDS ##############
 numZonds = 15
 ### First number - number of zonds
-zondX = [numZonds] + list(PlasmaCellsX_glob / (numZonds + 1) * Dx * (x+1) + Dx* DampCellsX_glob[0] for x in range(numZonds)  )
-zondY = [numZonds] + [ Dy * (NumCellsY_glob - DampCellsY_glob - 30) ] * numZonds
+zondX = list(PlasmaCellsX_glob / (numZonds + 1) * Dx * (x+1) + Dx* DampCellsX_glob[0] for x in range(numZonds)  )
+zondY = [ Dy * (NumCellsY_glob - DampCellsY_glob - 30*scale) ] * numZonds
 
 if len(zondX) != len(zondY):
   print("Diff numbers of zonds coord\n")
   exit()
+zondCoords = list(zip(zondX,zondY) )
 
 ### First number - number of zonds
 centerY = 0.5*Dy*NumCellsY_glob
-zondLineY = [3,centerY, Dy * (DampCellsY_glob + 30), Dy * (NumCellsY_glob - DampCellsY_glob - 30)]
-zondLineX = [0.,Dx * (DampCellsX_glob[0] + 10)]
+zondCoordsLineY = [centerY, Dy * (DampCellsY_glob + 30*scale), Dy * (NumCellsY_glob - DampCellsY_glob - 30*scale)]
+zondCoordsLineX = [0.5*Dx*NumCellsX_glob] #[Dx * (DampCellsX_glob[0] + 10)]
 
 ########################################
 #### Coords for radiation diagnostic
-zondRadY = [Dy * (NumCellsY_glob - DampCellsY_glob - 30),Dy * ( DampCellsY_glob + 30) ]
-zondRadX = [Dx * (DampCellsX_glob[0] + 10), Dx * (NumCellsX_glob - DampCellsX_glob[1] - 10)]
+sliceRadiationLineY = [Dy * (NumCellsY_glob - DampCellsY_glob - 30*scale),Dy * ( DampCellsY_glob + 30*scale) ]
+sliceRadiationLineX = [Dx * (DampCellsX_glob[0] + 10*scale), Dx * (NumCellsX_glob - DampCellsX_glob[1] - 10*scale)]
 
 
 
@@ -400,6 +403,17 @@ if PlasmaCellsX_glob % NumAreas != 0:
 	print("***********************************************")
 
 ###////////////////////////////////
+###////////////////////////////////
+DiagParams = {}
+DiagDict = {}
+DiagDict["zondCoords"] = zondCoords
+DiagDict["zondCoordsLineX"] = zondCoordsLineX
+DiagDict["zondCoordsLineY"] = zondCoordsLineY
+DiagDict["sliceRadiationLineX"] = sliceRadiationLineX
+DiagDict["sliceRadiationLineY"] = sliceRadiationLineY
+
+
+setParams(DiagParams, "Diagnostics", DiagDict)
 
 DefineParams = []
 SysParams = []
@@ -440,13 +454,13 @@ setConst(SysParams,'const long','BoundTypeX_glob',BoundTypeX_glob,None)
 
 setConst(SysParams,'const double','MC2',[MC2],None)
 setConst(SysParams,'const double','n0',[n0],None)
-setConst(SysParams,'const double','zondY',zondY,None)
-setConst(SysParams,'const double','zondX',zondX,None)
-setConst(SysParams,'const double','zondLineX',zondLineX,None)
-setConst(SysParams,'const double','zondLineY',zondLineY,None)
+#setConst(SysParams,'const double','zondY',zondY,None)
+#setConst(SysParams,'const double','zondX',zondX,None)
+#setConst(SysParams,'const double','zondLineX',zondLineX,None)
+#setConst(SysParams,'const double','zondLineY',zondLineY,None)
 
-setConst(SysParams,'const double','zondRadY',zondRadY,None)
-setConst(SysParams,'const double','zondRadX',zondRadX,None)
+#setConst(SysParams,'const double','zondRadY',zondRadY,None)
+#setConst(SysParams,'const double','zondRadX',zondRadX,None)
 
 setConst(SysParams,'const int','isVelDiag',[isVelDiag],None)
 setConst(SysParams,'const long','PxMax',[PxMax],None)
@@ -496,6 +510,7 @@ setConst(DefineParams,'#define','SOURCE_NONE',[SourceType.NONE],None)
 
 writeParams("Particles","PartParams.cfg",PartParams)
 writeParams("Lasers","LasParams.cfg",LasParams)
+writeParams("Diagnostics","Diagnostics.cfg",DiagParams)
 
 writeConst('const.h', 'SysParams.cfg', SysParams)
 writeDefine('defines.h',DefineParams)

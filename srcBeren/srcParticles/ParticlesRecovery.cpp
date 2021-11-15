@@ -1,6 +1,6 @@
 #include "Diagnostic.h"
 
-
+/*
 void ParticlesArray::read_from_recovery(const MPI_Topology &MPIconf){
   	FILE *fParticles;
 	long info;
@@ -37,3 +37,4 @@ void ParticlesArray::write_recovery(const MPI_Topology &MPIconf ) const {
 	fclose(fParticles);
 
 }
+*/

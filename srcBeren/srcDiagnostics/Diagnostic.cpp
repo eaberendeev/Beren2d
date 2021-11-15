@@ -1,5 +1,47 @@
 #include "Diagnostic.h"
 
+// Устанавливаем значения основных параметров в переменной Params в соответствии с содержимым сроки
+void DiagData::set_params_from_string(const std::string& line){
+    std::vector<std::string> strvec;
+
+    strvec = split(line, ' ');
+
+    if(strvec[0]=="sliceRadiationLineX") {
+      for(ulong i = 1; i < strvec.size();i++ ){
+        this->params.sliceRadiationLineX.push_back( stod(strvec[i] ) );
+      }
+    }
+    if(strvec[0]=="sliceRadiationLineY") {
+      for(ulong i = 1; i < strvec.size(); i++ ){
+        this->params.sliceRadiationLineY.push_back( stod(strvec[i] ) );
+      }
+    }
+    if(strvec[0]=="zondCoordsLineX") {
+      for(ulong i = 1; i < strvec.size(); i++ ){
+        this->params.zondCoordsLineX.push_back( stod(strvec[i] ) );
+      }
+    }
+
+    if(strvec[0]=="zondCoordsLineY") {
+      for(ulong i = 1; i < strvec.size() ; i++){
+        this->params.zondCoordsLineY.push_back( stod(strvec[i] ) );
+      }
+    }
+
+    if(strvec[0]=="zondCoords") {
+      for(ulong i = 1; i < strvec.size(); i+=2 ){
+        auto strx = strvec[i];
+        auto stry = strvec[i+1];
+        strx.erase(strx.find('('), 1);
+        stry.erase(stry.find(')'), 1);
+        this->params.zondCoords.push_back( double2(stod(strx ),
+                                                    stod(stry ) ) );
+      }
+    }
+
+}
+
+
 
 void Writer::output(long timestep){
     diagData.calc_radiation_Pointing(_mesh,_world.region);
@@ -8,6 +50,7 @@ void Writer::output(long timestep){
 
     diagData.calc_radiation_Pointing_half(_mesh,_world.region);
     diagData.calc_radiation_Pointing_avg_half(_mesh,_world.region,timestep);
+  //return;
 
     if (timestep % TimeStepDelayDiag2D == 0){
         write_particles2D(timestep);
@@ -24,7 +67,6 @@ void Writer::output(long timestep){
     if (timestep % TimeStepDelayDiag1D == 0){
         write_radiation_line(timestep);
         write_radiation_avg_line(timestep);
-       // std::cout<<_mesh.fieldE(120,280) << "\n";
 
         diagData.calc_energy(_mesh,_species);
         diagData.calc_energy_half(_mesh,_species);
@@ -35,7 +77,7 @@ void Writer::output(long timestep){
 
     if (timestep % RecTimeStep == 0 && timestep != StartTimeStep){
         for (const auto& sp: _species){
-            sp.write_recovery(_world.MPIconf);
+            //sp.write_recovery(_world.MPIconf);
         }
         _mesh.write_recovery(_world.MPIconf);
     }
@@ -81,30 +123,30 @@ void DiagData::calc_fields_avg_line(const Mesh& mesh,const World& world, long ti
   auto size_y = size(1);
 
     
-    j = zondRadY[0] / Dy;  
+    j = params.sliceRadiationLineY[0] / Dy;  
     for (i = 0; i < size_x - ADD_NODES;++i){
-      fieldEAvgLine.y_min(i,t) = mesh.get_fieldE_in_cell(i,j);
-      fieldBAvgLine.y_min(i,t) = mesh.get_fieldB_in_cell(i,j);
+      fieldEAvgLineY[0](i,t) = mesh.get_fieldE_in_cell(i,j);
+      fieldBAvgLineY[0](i,t) = mesh.get_fieldB_in_cell(i,j);
     }
-    j = zondRadY[1] / Dy;  
+    j = params.sliceRadiationLineY[1] / Dy;  
     for (i = 0; i < size_x - ADD_NODES;++i){
-      fieldEAvgLine.y_max(i,t) = mesh.get_fieldE_in_cell(i,j);
-      fieldBAvgLine.y_max(i,t) = mesh.get_fieldB_in_cell(i,j);
+      fieldEAvgLineY[1](i,t) = mesh.get_fieldE_in_cell(i,j);
+      fieldBAvgLineY[1](i,t) = mesh.get_fieldB_in_cell(i,j);
     } 
     
-    i = (zondRadX[0] - world.region.origin) / Dy; 
-    if (! world.region.in_region(zondRadX[0])) return;
+    i = (params.sliceRadiationLineX[0] - world.region.origin) / Dy; 
+    if (! world.region.in_region(params.sliceRadiationLineX[0])) return;
     for (j = 0; j < size_y - ADD_NODES; ++j){
-      fieldEAvgLine.x_min(j,t) = mesh.get_fieldE_in_cell(i,j);
-      fieldBAvgLine.x_min(j,t) = mesh.get_fieldB_in_cell(i,j);
+      fieldEAvgLineX[0](j,t) = mesh.get_fieldE_in_cell(i,j);
+      fieldBAvgLineX[0](j,t) = mesh.get_fieldB_in_cell(i,j);
     }
 
     
-  i = (zondRadX[1] - world.region.origin) / Dx;
-  if (!world.region.in_region(zondRadX[1])) return;
+  i = (params.sliceRadiationLineX[1] - world.region.origin) / Dx;
+  if (!world.region.in_region(params.sliceRadiationLineX[1])) return;
     for (j = 0; j < size_y - ADD_NODES; ++j){
-      fieldEAvgLine.x_max(j,t) = mesh.get_fieldE_in_cell(i,j);
-      fieldBAvgLine.x_max(j,t) = mesh.get_fieldB_in_cell(i,j);
+      fieldEAvgLineX[1](j,t) = mesh.get_fieldE_in_cell(i,j);
+      fieldBAvgLineX[1](j,t) = mesh.get_fieldB_in_cell(i,j);
     }
 
 }
@@ -114,7 +156,7 @@ void write_array2D(const Array2D<double>& data, long size1, long size2, const ch
 
     long sumSize1;
     float info;
-    int sizeData = size1*size2;
+    long  sizeData = size1*size2;
     
     if ( !MPIconf.is_master_depth() ) return;
 

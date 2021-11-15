@@ -6,21 +6,20 @@ void Writer::diag_zond(long timestep){
   
   char filename[50];
   static FILE *fZond; 
-  long n,i,j;
+  long i,j;
   double xx,yy;  
-  int numZonds = zondX[0];
   double3 E,B;
 
 
   if (timestep == StartTimeStep){
-    sprintf(filename, "./Fields/Zond%03d.dat",_world.MPIconf.rank_line() );
+    sprintf(filename, "./Fields/Zond%04d.dat",_world.MPIconf.rank_line() );
     fZond = fopen(filename, "w");
     fprintf(fZond, "%s ", "## timestep ");
-    for (n = 0; n < numZonds; ++n){
+    for (ulong n = 0; n < diagData.params.zondCoords.size(); ++n){
       
-      if( ! _world.region.in_region(zondX[n]) ) continue;
-      xx = zondX[n] - Dx*DampCellsX_glob[0];
-      yy = zondY[n];
+      if( ! _world.region.in_region(diagData.params.zondCoords[n].x() ) ) continue;
+      xx = diagData.params.zondCoords[n].x();
+      yy = diagData.params.zondCoords[n].y();
       fprintf(fZond, "%s%g%s%g%s %s%g%s%g%s %s%g%s%g%s %s%g%s%g%s %s%g%s%g%s %s%g%s%g%s ", 
           "Ex(",xx,",",yy,")","Ey(",xx,",",yy,")","Ez(",xx,",",yy,")","Bx(",xx,",",yy,")","By(",xx,",",yy,")","Bz(",xx,",",yy,")"  );
     }
@@ -29,10 +28,10 @@ void Writer::diag_zond(long timestep){
   
     fprintf(fZond, "%g ",Dt*timestep);
     
-    for (n = 0; n < numZonds; ++n){
-      if( ! _world.region.in_region(zondX[n]) ) continue;
-      xx = zondX[n] -  _world.region.origin;
-      yy = zondY[n];
+    for (ulong n = 0; n < diagData.params.zondCoords.size(); ++n){
+      if( ! _world.region.in_region( diagData.params.zondCoords[n].x() ) ) continue;
+      xx = diagData.params.zondCoords[n].x() -  _world.region.origin;
+      yy = diagData.params.zondCoords[n].y();
       i = long(xx / Dx);
       j = long(yy / Dy);
       E = _mesh.get_fieldE_in_cell(i,j);
@@ -47,42 +46,49 @@ void Writer::diag_zond(long timestep){
 
 }
 
-static void write_zond_lineY_bin(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, long indy,
-      const MPI_Topology& MPIconf, const Region& domain, MPI_File& fZondLine, long currentStep,long timestep){
+static void write_zond_lineY_bin(const Array2D<double3>& fieldE, long dim, long indy,
+      const std::string& fname,const MPI_Topology& MPIconf, const Region& domain, MPI_File& fZondLine, long currentStep){
     
     MPI_Status status;
-    char filename[50];
-    auto numCells = (domain.numCells_d1 - domain.dampCells_d1[0] - domain.dampCells_d1[1]) ;
-    auto sizeData = 6*numCells;
+    long numCells = (domain.numCells_d1);// - domain.dampCells_d1[0] - domain.dampCells_d1[1]) ;
+    //auto sizeData = (domain.numCells_d1 - domain.dampCells_d1[0] - domain.dampCells_d1[1]);
+    auto sizeData = numCells;
     long indx;
     
-    static float* floatData = new float[6*sizeData];
-   
+    static float* floatData = new float[sizeData];
+    static long accum_sizeData;
+    static float info;
+    static long sizeWrite;
 
-    if( timestep == StartTimeStep){
-        sprintf(filename, "./Fields/ZondLineY_node%04d.bin",(int)indy);
-        MPI_File_open(MPIconf.comm_line(), filename, MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &fZondLine);
-        float info = float(numCells* MPIconf.size_line() );
+    if( currentStep == 0){
+        //sprintf(filename, "./Fields/ZondLineY_node%04d.bin",(int)indy);
+        MPI_File_open(MPIconf.comm_line(), fname.c_str(), MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &fZondLine);
+        accum_sizeData = MPIconf.accum_sum_line(sizeData);
+        info = float(accum_sizeData+sizeData );
     
-        if(MPIconf.is_first_line()){   
+        if(MPIconf.is_last_line()){   
             MPI_File_write_at(fZondLine, 0, &info, 1, MPI_FLOAT, &status);
         }
+        sizeWrite = (accum_sizeData+sizeData)*sizeof(float);
+        MPI_Bcast(&sizeWrite, 1, MPI_LONG, MPIconf.last_line(), MPIconf.comm_line());
+
     }
 
     for( auto i = 0; i < numCells; ++i){
-        indx = i + domain.dampCells_d1[0];
-        floatData[6 * i    ] = float(fieldE(indx,indy).x() );
-        floatData[6 * i + 1] = float(fieldE(indx,indy).y() );
-        floatData[6 * i + 2] = float(fieldE(indx,indy).z() );
-        floatData[6 * i + 3] = float(fieldB(indx,indy).x() );
-        floatData[6 * i + 4] = float(fieldB(indx,indy).y() );
-        floatData[6 * i + 5] = float(fieldB(indx,indy).z() );
+        indx =  i;// + domain.dampCells_d1[0];
+        if (dim==0)
+            floatData[i] = float(fieldE(indx,indy).x() );
+        if (dim==1)
+            floatData[i] = float(fieldE(indx,indy).y() );
+        if (dim==2)
+            floatData[i] = float(fieldE(indx,indy).z() );                    
     }
   
-    int startWrite = MPIconf.rank_line()*sizeData*sizeof(float) + sizeof(float);
+    //long startWrite = MPIconf.rank_line()*sizeData*sizeof(float) + sizeof(float);
   
-    int sizeWrite = MPIconf.size_line()*sizeData*sizeof(float);
-    
+    //long sizeWrite = MPIconf.size_line()*sizeData*sizeof(float);
+    long startWrite = accum_sizeData*sizeof(float) + sizeof(float);
+  
     startWrite += sizeWrite*currentStep;
     
     MPI_File_write_at(fZondLine, startWrite, floatData, sizeData, MPI_FLOAT, &status);
@@ -91,34 +97,116 @@ static void write_zond_lineY_bin(const Array2D<double3>& fieldE, const Array2D<d
 }
 
 void Writer::diag_zond_lineY_bin(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, long timestep){
-  auto numZonds = zondLineY[0];
+  auto numZonds = diagData.params.zondCoordsLineY.size();
   if (!_world.MPIconf.is_master_depth() ||  numZonds <= 0) return;
   
   long indy;
-  static std::vector<MPI_File> fZondLine;
+  static std::vector<MPI_File> fZondLineE0,fZondLineE1,fZondLineE2;
+  static std::vector<MPI_File> fZondLineB0,fZondLineB1,fZondLineB2;
   static std::vector<long> currentStep; 
   if( timestep == StartTimeStep){
-    for (auto n = 0; n < numZonds; ++n ){
+    for (ulong n = 0; n < numZonds; ++n ){
         MPI_File file;
-        fZondLine.push_back(file);
+        fZondLineE0.push_back(file);
+        fZondLineE1.push_back(file);
+        fZondLineE2.push_back(file);
+        fZondLineB0.push_back(file);
+        fZondLineB1.push_back(file);
+        fZondLineB2.push_back(file);
         currentStep.push_back(0);
     }
   }
    
-  for (auto n = 0; n < numZonds; ++n ){
-    indy = long( zondLineY[n+1] / Dy);
-    write_zond_lineY_bin(_mesh.fieldE, _mesh.fieldB, indy, _world.MPIconf, _world.region, fZondLine[n], currentStep[n],timestep);
+  for (ulong n = 0; n < numZonds; ++n ){
+        auto coord = diagData.params.zondCoordsLineY[n];
+
+    indy = long( coord / Dy);
+    write_zond_lineY_bin(_mesh.fieldE, 0, indy,"./Fields/Ex_ZondLineY_"+std::to_string(indy)+".bin", _world.MPIconf, _world.region, fZondLineE0[n], currentStep[n]);
+    write_zond_lineY_bin(_mesh.fieldE, 1, indy,"./Fields/Ey_ZondLineY_"+std::to_string(indy)+".bin", _world.MPIconf, _world.region, fZondLineE1[n], currentStep[n]);
+    write_zond_lineY_bin(_mesh.fieldB, 2, indy,"./Fields/Bz_ZondLineY_"+std::to_string(indy)+".bin", _world.MPIconf, _world.region, fZondLineB2[n], currentStep[n]);
     currentStep[n]++;
   }
   
 }
 
+static void write_zond_lineX_bin(const Array2D<double3>& fieldE, long dim, long indx,
+      const std::string& fname,const MPI_Topology& MPIconf, const Region& domain, MPI_File& fZondLine, long currentStep){
+    
+    MPI_Status status;
+    long numCells = domain.numCells_d2 ;//- 2*domain.dampCells_d2) ;
+    //auto sizeData = (domain.numCells_d2) ;
+    auto sizeData = numCells;
+    long indy;
+    
+    static float* floatData = new float[sizeData];
+   
+
+    if( currentStep == 0){
+        MPI_File_open(MPIconf.comm_depth(), fname.c_str(), MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &fZondLine);
+        float info = float(sizeData );
+        if( MPIconf.is_master_depth() )
+            MPI_File_write_at(fZondLine, 0, &info, 1, MPI_FLOAT, &status);
+    }
+
+    for( auto i = 0; i < sizeData; ++i){
+        indy = i;//+domain.dampCells_d2;
+        if (dim==0)
+            floatData[i] = float(fieldE(indx,indy).x() );
+        if (dim==1)
+            floatData[i] = float(fieldE(indx,indy).y() );
+        if (dim==2)
+            floatData[i] = float(fieldE(indx,indy).z() );                    
+    }
+  
+    long startWrite = sizeData*sizeof(float)*currentStep+ sizeof(float);  
+        if( MPIconf.is_master_depth() )
+            MPI_File_write_at(fZondLine, startWrite, floatData, sizeData, MPI_FLOAT, &status);
+      
+    //delete[] floatData;
+}
+
+void Writer::diag_zond_lineX_bin(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, long timestep){
+  auto numZonds = diagData.params.zondCoordsLineX.size();
+  if (  numZonds <= 0) return;
+  
+  long indx,indxGlob;
+  static std::vector<MPI_File> fZondLineE0,fZondLineE1,fZondLineE2;
+  static std::vector<MPI_File> fZondLineB0,fZondLineB1,fZondLineB2;
+  static std::vector<long> currentStep; 
+  if( timestep == StartTimeStep){
+    for (ulong n = 0; n < numZonds; ++n ){
+        MPI_File file;
+        fZondLineE0.push_back(file);
+        fZondLineE1.push_back(file);
+        fZondLineE2.push_back(file);
+        fZondLineB0.push_back(file);
+        fZondLineB1.push_back(file);
+        fZondLineB2.push_back(file);
+        currentStep.push_back(0);
+    }
+  }
+   
+  for (ulong n = 0; n < numZonds; ++n ){
+    auto coord = diagData.params.zondCoordsLineX[n];
+
+    if( ! _world.region.in_region(coord) ) continue;
+
+    indx = long( (coord - _world.region.origin) / Dx);
+    indxGlob = indx+long( _world.region.origin / Dx);
+    write_zond_lineX_bin(_mesh.fieldE, 0, indx,"./Fields/Ex_Zond_LineX_"+std::to_string(indxGlob)+".bin", _world.MPIconf, _world.region, fZondLineE0[n], currentStep[n]);
+    write_zond_lineX_bin(_mesh.fieldE, 1, indx,"./Fields/Ey_Zond_LineX_"+std::to_string(indxGlob)+".bin", _world.MPIconf, _world.region, fZondLineE1[n], currentStep[n]);
+    write_zond_lineX_bin(_mesh.fieldB, 2, indx,"./Fields/Bz_Zond_LineX_"+std::to_string(indxGlob)+".bin", _world.MPIconf, _world.region, fZondLineB2[n], currentStep[n]);
+    currentStep[n]++;
+  }
+  
+}
+/*
 static void write_zond_lineX_bin(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, long indx,
                const MPI_Topology& MPIconf, const Region& domain, MPI_File& fZondLine, long currentStep,long timestep){
     
     MPI_Status status;
-    char filename[50];
-    int numCells = (domain.numCells_d2 - 2*domain.dampCells_d2) ;
+    char filename[100];
+    long numCells = (domain.numCells_d2 - 2*domain.dampCells_d2) ;
     auto sizeData = 6*numCells;
     long indy;
     std::cout<<sizeData<<"\n";
@@ -147,9 +235,9 @@ static void write_zond_lineX_bin(const Array2D<double3>& fieldE, const Array2D<d
         floatData[6 * j + 5] = float(fieldB(indx,indy).z() );
     }
   
-    int startWrite = MPIconf.rank_line()*sizeData*sizeof(float) + sizeof(float);
+    long startWrite = MPIconf.rank_line()*sizeData*sizeof(float) + sizeof(float);
   
-    int sizeWrite = MPIconf.size_line()*sizeData*sizeof(float);
+    long sizeWrite = MPIconf.size_line()*sizeData*sizeof(float);
     
     startWrite += sizeWrite*currentStep;
 
@@ -158,17 +246,24 @@ static void write_zond_lineX_bin(const Array2D<double3>& fieldE, const Array2D<d
 }
 
 void Writer::diag_zond_lineX_bin(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, long timestep){
-  auto numZonds = zondLineX[0];
+  ulong numZonds = diagData.params.zondCoordsLineY.size();
   if (! _world.MPIconf.is_master_depth() ||  numZonds <= 0) return;
   long indx;
-  static MPI_File fZondLine[5];
-  static long currentStep[5] = {0,0,0,0,0}; 
-
-  assert (numZonds < 5 && "Number of files less then number of zonds!\n");
+  static std::vector<MPI_File> fZondLine;
+  static std::vector<long> currentStep; 
+  if( timestep == StartTimeStep){
+    for (ulong n = 0; n < numZonds; ++n ){
+        MPI_File file;
+        fZondLine.push_back(file);
+        currentStep.push_back(0);
+    }
+  }
    
-  for (auto n = 0; n < numZonds; ++n ){
-    if( ! _world.region.in_region(zondLineX[n+1]) ) continue;
-    indx = long( (zondLineX[n+1] -  _world.region.origin) / Dx);
+  for (ulong n = 0; n < numZonds; ++n ){
+        auto coord = diagData.params.zondCoordsLineX[n];
+    if( ! _world.region.in_region(coord) ) continue;
+
+    indx = long( coord / Dx);    
     write_zond_lineX_bin(_mesh.fieldE, _mesh.fieldB, indx, _world.MPIconf, _world.region, fZondLine[n], currentStep[n],timestep);
     currentStep[n]++;
   }
@@ -241,7 +336,7 @@ void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double
         delete[] floatData[i];
     }
 
-}
+}*/
 void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double3>& fieldB, const Array2D<double3>& fieldJ,  const long& timestep){
     if (!_world.MPIconf.is_master_depth()) return;
     
@@ -252,7 +347,7 @@ void Writer::write_fields2D(const Array2D<double3>& fieldE, const Array2D<double
     float info;
     long size_x = fieldE.size()(0) - ADD_NODES;
     long size_y = fieldE.size()(1);
-    int sizeData = size_x *size_y;
+    long sizeData = size_x *size_y;
     long sizeWriteField;
     float* floatData[9];
 
